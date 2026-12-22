@@ -11,7 +11,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import java.util.List;
 
 /**
- * Serveur → client, une fois par seconde pendant une partie : de quoi dessiner le tableau de course et la flèche.
+ * Serveur → client, une fois par seconde pendant une partie : de quoi dessiner l'heure, les joueurs et le repère.
  *
  * @param running     false : partie finie, le client cache tout
  * @param secondsLeft temps restant
@@ -19,7 +19,7 @@ import java.util.List;
  * @param eventIn     secondes avant l'événement (ou restantes pour le défi éclair)
  * @param rows        une ligne par joueur
  * @param tasks       défis en cours du joueur qui reçoit ce paquet, puis défi éclair éventuel
- * @param target      shiny montré par la flèche
+ * @param target      shiny montré par le repère
  */
 public record HudPayload(boolean running, int secondsLeft, int nextEvent, int eventIn, List<Row> rows, List<Task> tasks,
                          Target target) implements CustomPacketPayload {
@@ -44,12 +44,13 @@ public record HudPayload(boolean running, int secondsLeft, int nextEvent, int ev
                 Task::new);
     }
 
-    /** Cible de la flèche ({@code kind} : {@link #NONE}, {@link #SHINY} ou {@link #LEGENDARY}). */
-    public record Target(int kind, Component name, double x, double y, double z) {
+    /** Cible du repère ({@code kind} : {@link #NONE}, {@link #SHINY} ou {@link #LEGENDARY}). */
+    public record Target(int kind, int entityId, Component name, double x, double y, double z) {
         public static final int NONE = 0, SHINY = 1, LEGENDARY = 2;
-        public static final Target EMPTY = new Target(NONE, Component.empty(), 0, 0, 0);
+        public static final Target EMPTY = new Target(NONE, -1, Component.empty(), 0, 0, 0);
         public static final StreamCodec<RegistryFriendlyByteBuf, Target> CODEC = StreamCodec.composite(
                 ByteBufCodecs.VAR_INT, Target::kind,
+                ByteBufCodecs.VAR_INT, Target::entityId,
                 ComponentSerialization.STREAM_CODEC, Target::name,
                 ByteBufCodecs.DOUBLE, Target::x,
                 ByteBufCodecs.DOUBLE, Target::y,
@@ -76,6 +77,18 @@ public record HudPayload(boolean running, int secondsLeft, int nextEvent, int ev
 
     public static HudPayload stopped() {
         return new HudPayload(false, 0, EVENT_ARENA, 0, List.of(), List.of(), Target.EMPTY);
+    }
+
+    /** « 57:55 » ou « 1:12:00 ». */
+    public static String clock(int seconds) {
+        seconds = Math.max(0, seconds);
+        return seconds >= 3600 ? String.format("%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60)
+                : String.format("%d:%02d", seconds / 60, seconds % 60);
+    }
+
+    /** Millièmes en pourcentage : « 30% » ou « 2,5% ». */
+    public static String percent(int permille) {
+        return (permille % 10 == 0 ? String.valueOf(permille / 10) : permille / 10 + "," + permille % 10) + "%";
     }
 
     @Override

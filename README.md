@@ -23,7 +23,7 @@ Fabric 1.21.1, Fabric API, Cobblemon 1.8.4 et ce mod, chez chaque joueur. `/shin
 | `/shiny sacrifice [n]` | valider le défi n contre 3 shiny relâchés |
 | `/shiny debug palier\|eclair\|legendaire\|duel\|seed` | déclencher un événement (test ou secours en tournage) |
 
-Touche **H** : cacher ou montrer le tableau de course.
+Touche **H** : cacher ou montrer le HUD (modifiable dans les options de Minecraft). Maintenir **Tab** : mes défis et les shiny de chacun.
 
 ## Développement
 Règles : [AGENTS.md](AGENTS.md). Conception : [docs/conception.md](docs/conception.md). `./gradlew build runGametest` compile et teste.

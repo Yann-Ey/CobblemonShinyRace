@@ -160,7 +160,7 @@ public final class GameManager {
         if (running && bar != null) bar.addPlayer(player);
     }
 
-    /** Tableau de course : envoyé une fois par seconde, avec les défis et la flèche propres à chaque joueur. */
+    /** Affichage de course : envoyé une fois par seconde, avec les défis et la cible propres à chaque joueur. */
     private static void tickHud(MinecraftServer server) {
         if (server.getTickCount() % 20 != 0) return;
         int event = HudPayload.EVENT_ARENA;
@@ -187,6 +187,8 @@ public final class GameManager {
         }
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
             if (!ServerPlayNetworking.canSend(p, HudPayload.TYPE)) continue;
+            // Le mod affiche l'heure lui-même : la barre de boss ne sert qu'à un client sans le mod.
+            bar.removePlayer(p);
             List<HudPayload.Task> tasks = new ArrayList<>();
             if (!p.isSpectator()) {
                 for (Challenge c : Race.current(p)) {
@@ -198,7 +200,7 @@ public final class GameManager {
         }
     }
 
-    /** Ce que montre la flèche : le légendaire d'abord, sinon le shiny sauvage le plus proche. */
+    /** Ce que montre le repère : le légendaire d'abord, sinon le shiny sauvage le plus proche. */
     private static HudPayload.Target target(ServerPlayer p) {
         PokemonEntity e = Finale.target();
         int kind = HudPayload.Target.LEGENDARY;
@@ -207,7 +209,7 @@ public final class GameManager {
             kind = HudPayload.Target.SHINY;
         }
         if (e == null) return HudPayload.Target.EMPTY;
-        return new HudPayload.Target(kind, e.getPokemon().getSpecies().getTranslatedName(), e.getX(), e.getY(), e.getZ());
+        return new HudPayload.Target(kind, e.getId(), e.getPokemon().getSpecies().getTranslatedName(), e.getX(), e.getY(), e.getZ());
     }
 
     private static void sendHud(MinecraftServer server, HudPayload payload) {

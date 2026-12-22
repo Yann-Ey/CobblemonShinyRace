@@ -10,10 +10,11 @@ import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.minecraft.client.KeyMapping;
 import org.lwjgl.glfw.GLFW;
 
-/** Côté client : menu de départ, tableau de course, flèche vers les shiny et feux d'artifice. */
+/** Côté client : menu de départ, affichage de course, repère des shiny et feux d'artifice. */
 public class CobblemonShinyRaceClient implements ClientModInitializer {
     static final KeyMapping HUD_KEY = new KeyMapping("key.cobblemonshinyrace.hud", InputConstants.Type.KEYSYM,
             GLFW.GLFW_KEY_H, "key.categories.cobblemonshinyrace");
@@ -31,6 +32,7 @@ public class CobblemonShinyRaceClient implements ClientModInitializer {
             Celebration.tick(client);
             while (HUD_KEY.consumeClick()) ClientGameState.toggleHud();
         });
+        WorldRenderEvents.LAST.register(RaceHud::captureCamera);
         HudRenderCallback.EVENT.register(RaceHud::render);
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> ClientGameState.disconnect());
     }
