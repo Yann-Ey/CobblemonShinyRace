@@ -9,6 +9,7 @@ import com.cobblemon.mod.common.battles.BattleFormat;
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
 import com.cobblemon.mod.common.pokemon.Pokemon;
 import io.github.yanney.cobblemonshinyrace.config.RaceConfig;
+import io.github.yanney.cobblemonshinyrace.game.ArenaStructure;
 import io.github.yanney.cobblemonshinyrace.game.GameManager;
 import io.github.yanney.cobblemonshinyrace.game.GameStats;
 import io.github.yanney.cobblemonshinyrace.game.MidDuel;
@@ -19,14 +20,23 @@ import io.github.yanney.cobblemonshinyrace.race.Race;
 import io.github.yanney.cobblemonshinyrace.race.ShinySpotter;
 import io.github.yanney.cobblemonshinyrace.race.ShinyTeam;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.stats.Stats;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.StairBlock;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
+import net.minecraft.world.phys.Vec3;
 
+import java.nio.file.Files;
 import java.util.List;
 import java.util.Random;
 
@@ -241,5 +251,32 @@ public class RaceGameTest implements FabricGameTest {
             helper.assertTrue(Race.isDone(p, Challenge.WIN_WITH_SHINY), "victoire avec un shiny non comptée");
             end(helper, p);
         });
+    }
+
+    /** Le stade enregistré est recollé à l'identique, y compris le contenu des coffres. */
+    @GameTest(template = EMPTY_STRUCTURE, batch = "stade")
+    public void savedStadiumIsPastedBack(GameTestHelper helper) throws Exception {
+        RaceConfig.GameSettings cfg = RaceConfig.get().game;
+        String name = cfg.arenaStructure;
+        cfg.arenaStructure = "test-stade";
+        ServerLevel level = helper.getLevel();
+        helper.setBlock(0, 1, 0, Blocks.STONE);
+        helper.setBlock(2, 1, 1, Blocks.OAK_STAIRS.defaultBlockState().setValue(StairBlock.FACING, Direction.EAST));
+        helper.setBlock(1, 2, 2, Blocks.CHEST);
+        ChestBlockEntity chest = helper.getBlockEntity(new BlockPos(1, 2, 2));
+        chest.setItem(3, new ItemStack(item("poke_ball"), 5));
+        BlockPos from = helper.absolutePos(new BlockPos(0, 1, 0));
+        ArenaStructure.save(level, from, helper.absolutePos(new BlockPos(2, 3, 2)), Vec3.atBottomCenterOf(from.offset(1, 0, 1)));
+        helper.assertTrue(ArenaStructure.prepare(level.getServer()), "le stade n'a pas été collé");
+        BlockPos origin = BlockPos.containing(ArenaStructure.preparedSpawn()).offset(-1, 0, -1);
+        ServerLevel at = ArenaStructure.preparedLevel();
+        helper.assertTrue(at.getBlockState(origin).is(Blocks.STONE), "pierre absente en " + origin);
+        helper.assertTrue(at.getBlockState(origin.offset(2, 0, 1)).getValue(StairBlock.FACING) == Direction.EAST, "escalier mal tourné");
+        helper.assertTrue(at.getBlockEntity(origin.offset(1, 1, 2)) instanceof ChestBlockEntity c && c.getItem(3).getCount() == 5,
+                "contenu du coffre perdu");
+        ArenaStructure.reset();
+        Files.delete(ArenaStructure.file());
+        cfg.arenaStructure = name;
+        helper.succeed();
     }
 }
