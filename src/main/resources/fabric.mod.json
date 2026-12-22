@@ -4,6 +4,7 @@
   "version": "${version}",
   "name": "Cobblemon Shiny Race",
   "description": "Course au 100 % shiny : des paliers de défis font monter ta propre chance de shiny, un shiny est à celui qui le capture, légendaire shiny final et combat au stade avec des shiny uniquement.",
+  "icon": "assets/cobblemonshinyrace/icon.png",
   "authors": [
     "Yann-Ey"
   ],
