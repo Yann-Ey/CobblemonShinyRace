@@ -3,7 +3,9 @@ package io.github.yanney.cobblemonshinyrace.client;
 import com.mojang.blaze3d.platform.InputConstants;
 import io.github.yanney.cobblemonshinyrace.network.CelebratePayload;
 import io.github.yanney.cobblemonshinyrace.network.HudPayload;
+import io.github.yanney.cobblemonshinyrace.network.NoticePayload;
 import io.github.yanney.cobblemonshinyrace.network.OpenSetupPayload;
+import io.github.yanney.cobblemonshinyrace.network.ScenePayload;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
@@ -27,6 +29,10 @@ public class CobblemonShinyRaceClient implements ClientModInitializer {
                 context.client().execute(() -> ClientGameState.onHud(payload)));
         ClientPlayNetworking.registerGlobalReceiver(CelebratePayload.TYPE, (payload, context) ->
                 context.client().execute(() -> Celebration.start(payload)));
+        ClientPlayNetworking.registerGlobalReceiver(ScenePayload.TYPE, (payload, context) ->
+                context.client().execute(() -> Scenes.play(payload)));
+        ClientPlayNetworking.registerGlobalReceiver(NoticePayload.TYPE, (payload, context) ->
+                context.client().execute(() -> Notices.add(payload)));
         KeyBindingHelper.registerKeyBinding(HUD_KEY);
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             Celebration.tick(client);
@@ -34,6 +40,7 @@ public class CobblemonShinyRaceClient implements ClientModInitializer {
         });
         WorldRenderEvents.LAST.register(RaceHud::captureCamera);
         HudRenderCallback.EVENT.register(RaceHud::render);
+        HudRenderCallback.EVENT.register(Scenes::render);
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> ClientGameState.disconnect());
     }
 }

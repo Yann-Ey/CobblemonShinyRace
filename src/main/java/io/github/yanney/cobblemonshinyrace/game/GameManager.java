@@ -9,6 +9,7 @@ import com.cobblemon.mod.common.pokemon.Pokemon;
 import io.github.yanney.cobblemonshinyrace.CobblemonShinyRace;
 import io.github.yanney.cobblemonshinyrace.config.RaceConfig;
 import io.github.yanney.cobblemonshinyrace.network.HudPayload;
+import io.github.yanney.cobblemonshinyrace.network.NoticePayload;
 import io.github.yanney.cobblemonshinyrace.race.Challenge;
 import io.github.yanney.cobblemonshinyrace.race.ChallengeEvents;
 import io.github.yanney.cobblemonshinyrace.race.Finale;
@@ -38,6 +39,7 @@ import net.minecraft.world.item.ItemStack;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Random;
 import java.util.UUID;
 
@@ -114,11 +116,11 @@ public final class GameManager {
             bar.addPlayer(p);
             if (cfg.giveKit) giveKit(p, cfg);
             Component sub = Component.translatable("game.cobblemonshinyrace.start.subtitle", minutes);
-            title(p, Component.translatable("game.cobblemonshinyrace.start.title").withStyle(ChatFormatting.GOLD), sub);
+            Show.sign(p, Component.translatable("game.cobblemonshinyrace.start.title").withStyle(ChatFormatting.GOLD), sub);
             p.playNotifySound(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundSource.MASTER, 1f, 1f);
             if (p.isSpectator()) continue;
             if (cfg.offerStarter) offerStarter(p);
-            Race.showChallenges(p);
+            Race.newChallenges(p);
         }
         CobblemonShinyRace.LOGGER.info("Partie lancée pour {} min (graine {})", minutes, seed);
         warnIfArenaMissing(server);
@@ -185,6 +187,8 @@ public final class GameManager {
             rows.add(new HudPayload.Row(p.getGameProfile().getName(), (int) Math.round(Race.chance(p) * 1000), Race.boosted(p),
                     ShinyTeam.owned(p).size()));
         }
+        Optional<HudPayload.Boss> boss = Optional.ofNullable(Finale.target()).map(PokemonEntity::getPokemon)
+                .map(pk -> new HudPayload.Boss(Show.mon(pk), pk.getCurrentHealth() * 1000 / Math.max(1, pk.getMaxHealth())));
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
             if (!ServerPlayNetworking.canSend(p, HudPayload.TYPE)) continue;
             // Le mod affiche l'heure lui-même : la barre de boss ne sert qu'à un client sans le mod.
@@ -196,7 +200,8 @@ public final class GameManager {
                 }
             }
             if (FlashChallenge.active()) tasks.add(new HudPayload.Task(FlashChallenge.label(), 0, 0));
-            ServerPlayNetworking.send(p, new HudPayload(true, (int) Math.max(0, ticksLeft / 20), event, (int) in, rows, tasks, target(p)));
+            ServerPlayNetworking.send(p, new HudPayload(true, (int) Math.max(0, ticksLeft / 20), event, (int) in, rows, tasks, target(p),
+                    boss));
         }
     }
 
@@ -253,8 +258,8 @@ public final class GameManager {
             long s = ticksLeft / 20;
             if (s == 600 || s == 300 || s == 60) {
                 for (ServerPlayer p : server.getPlayerList().getPlayers()) {
-                    title(p, Component.literal(""), Component.translatable("game.cobblemonshinyrace.warning", s / 60)
-                            .withStyle(ChatFormatting.YELLOW));
+                    Component warning = Component.translatable("game.cobblemonshinyrace.warning", s / 60);
+                    Show.notice(p, NoticePayload.BALL, null, warning, warning.copy().withStyle(ChatFormatting.YELLOW));
                     p.playNotifySound(SoundEvents.NOTE_BLOCK_BELL.value(), SoundSource.MASTER, 1f, 1f);
                 }
             }
@@ -357,7 +362,7 @@ public final class GameManager {
                 p.setYHeadRot(yaw);
                 p.fallDistance = 0;
             }
-            title(p, Component.translatable("game.cobblemonshinyrace.arena.title").withStyle(ChatFormatting.RED),
+            Show.sign(p, Component.translatable("game.cobblemonshinyrace.arena.title").withStyle(ChatFormatting.RED),
                     Component.translatable("game.cobblemonshinyrace.arena.subtitle", cfg.arenaLevel));
             p.playNotifySound(SoundEvents.RAID_HORN.value(), SoundSource.MASTER, 1f, 1f);
             i++;
@@ -408,7 +413,8 @@ public final class GameManager {
         p.connection.send(new ClientboundSetTitleTextPacket(title));
     }
 
-    public static void title(ServerPlayer p, Component title, Component subtitle) {
+    /** Titre de Minecraft, pour un client sans le mod (sinon voir {@link Show}). */
+    static void title(ServerPlayer p, Component title, Component subtitle) {
         p.connection.send(new ClientboundSetTitlesAnimationPacket(10, 50, 15));
         p.connection.send(new ClientboundSetSubtitleTextPacket(subtitle));
         p.connection.send(new ClientboundSetTitleTextPacket(title));

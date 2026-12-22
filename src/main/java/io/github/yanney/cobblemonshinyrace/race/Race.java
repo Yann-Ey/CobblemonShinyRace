@@ -2,9 +2,11 @@ package io.github.yanney.cobblemonshinyrace.race;
 
 import io.github.yanney.cobblemonshinyrace.CobblemonShinyRace;
 import io.github.yanney.cobblemonshinyrace.config.RaceConfig;
+import io.github.yanney.cobblemonshinyrace.game.Show;
 import io.github.yanney.cobblemonshinyrace.game.GameManager;
 import io.github.yanney.cobblemonshinyrace.game.GameStats;
 import io.github.yanney.cobblemonshinyrace.network.CelebratePayload;
+import io.github.yanney.cobblemonshinyrace.network.HudPayload;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.ClickEvent;
@@ -171,8 +173,9 @@ public final class Race {
         Runner r = runner(p);
         if (!r.done.add(c)) return;
         List<Challenge> list = current(p);
-        broadcast(Component.translatable("race.cobblemonshinyrace.challenge_done", p.getDisplayName(), label(c), r.done.size(),
-                list.size()).withStyle(ChatFormatting.GREEN));
+        Show.notice(p, Component.translatable("notice.cobblemonshinyrace.challenge", r.done.size(), list.size()),
+                Component.translatable("race.cobblemonshinyrace.challenge_done", p.getDisplayName(), label(c), r.done.size(),
+                        list.size()).withStyle(ChatFormatting.GREEN));
         p.playNotifySound(SoundEvents.PLAYER_LEVELUP, SoundSource.MASTER, 0.8f, 1.2f);
         if (r.done.containsAll(list)) tierUp(p);
     }
@@ -185,14 +188,14 @@ public final class Race {
         for (ServerPlayer other : server.getPlayerList().getPlayers()) {
             Component sub = other == p ? Component.translatable("race.cobblemonshinyrace.tier.you", r.tier, tiers())
                     : Component.translatable("race.cobblemonshinyrace.tier.rival", p.getDisplayName());
-            GameManager.title(other, percent, sub);
+            Show.sign(other, percent, sub);
             other.playNotifySound(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundSource.MASTER, 1f, other == p ? 1f : 0.8f);
             if (other.level() == p.level() && ServerPlayNetworking.canSend(other, CelebratePayload.TYPE)) {
                 ServerPlayNetworking.send(other, new CelebratePayload(p.getX(), p.getY() + 6, p.getZ()));
             }
         }
         if (finished(p)) Finale.onFullChance(p);
-        else showChallenges(p);
+        else newChallenges(p);
     }
 
     /** Place directement un joueur à un palier (commande de secours, et reprise après un plantage). */
@@ -203,7 +206,7 @@ public final class Race {
             tierUp(p);
         } else {
             r.nextTier();
-            showChallenges(p);
+            newChallenges(p);
         }
     }
 
@@ -261,7 +264,8 @@ public final class Race {
         }
         r.released -= cfg.sacrificeCost;
         r.sacrificeUsed = true;
-        broadcast(Component.translatable("sacrifice.cobblemonshinyrace.done", p.getDisplayName(), cfg.sacrificeCost)
+        Show.notice(p, Component.translatable("notice.cobblemonshinyrace.sacrifice"),
+                Component.translatable("sacrifice.cobblemonshinyrace.done", p.getDisplayName(), cfg.sacrificeCost)
                 .withStyle(ChatFormatting.LIGHT_PURPLE));
         complete(p, list.get(number - 1));
         return true;
@@ -269,7 +273,12 @@ public final class Race {
 
     // ---------------------------------------------------------------- affichage
 
-    /** Rappelle les défis en cours dans le chat (début de palier, /shiny defis). */
+    /** Nouveaux défis : le mod les montre déjà sur sa feuille, le chat ne sert qu'à un client sans le mod. */
+    public static void newChallenges(ServerPlayer p) {
+        if (!ServerPlayNetworking.canSend(p, HudPayload.TYPE)) showChallenges(p);
+    }
+
+    /** Rappelle les défis en cours dans le chat (/shiny defis). */
     public static void showChallenges(ServerPlayer p) {
         if (finished(p)) {
             p.sendSystemMessage(Component.translatable("race.cobblemonshinyrace.finished").withStyle(ChatFormatting.GOLD));
@@ -289,9 +298,5 @@ public final class Race {
     public static String percent(double chance) {
         double v = chance * 100;
         return (v == Math.rint(v) ? String.valueOf((int) v) : String.format(java.util.Locale.FRANCE, "%.1f", v)) + " %";
-    }
-
-    static void broadcast(Component message) {
-        server.getPlayerList().broadcastSystemMessage(message, false);
     }
 }

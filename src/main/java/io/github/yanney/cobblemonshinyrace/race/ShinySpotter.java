@@ -4,6 +4,8 @@ import com.cobblemon.mod.common.api.entity.Despawner;
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
 import com.cobblemon.mod.common.pokemon.Pokemon;
 import io.github.yanney.cobblemonshinyrace.config.RaceConfig;
+import io.github.yanney.cobblemonshinyrace.game.Show;
+import io.github.yanney.cobblemonshinyrace.network.NoticePayload;
 import io.github.yanney.cobblemonshinyrace.game.GameStats;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.particles.ParticleTypes;
@@ -63,7 +65,9 @@ public final class ShinySpotter {
             if (!mine && (p.level() != entity.level() || p.distanceTo(entity) > cfg.rivalAlertDistance)) continue;
             Component name = pokemon.getSpecies().getTranslatedName();
             int distance = Math.round(p.distanceTo(entity));
-            p.sendSystemMessage((mine ? Component.translatable("shiny.cobblemonshinyrace.spotted", name, distance)
+            Component text = mine ? Component.translatable("notice.cobblemonshinyrace.spotted", name)
+                    : Component.translatable("notice.cobblemonshinyrace.rival", name);
+            Show.notice(p, mine ? NoticePayload.SPARKLE : NoticePayload.FACE, mine ? null : finder, text, (mine ? Component.translatable("shiny.cobblemonshinyrace.spotted", name, distance)
                     : Component.translatable("shiny.cobblemonshinyrace.rival", finder.getDisplayName(), name, distance))
                     .withStyle(mine ? ChatFormatting.YELLOW : ChatFormatting.GOLD));
             p.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.MASTER, 1.5f, 1.4f);
@@ -94,13 +98,15 @@ public final class ShinySpotter {
         Component name = pokemon.getSpecies().getTranslatedName();
         if (t != null && !t.finder.equals(player.getUUID())) {
             GameStats.stolen(player);
-            Race.broadcast(Component.translatable("shiny.cobblemonshinyrace.stolen", player.getDisplayName(), name,
+            Show.notice(player, Component.translatable("notice.cobblemonshinyrace.stolen", name).withStyle(ChatFormatting.RED),
+                    Component.translatable("shiny.cobblemonshinyrace.stolen", player.getDisplayName(), name,
                     GameStats.name(t.finder)).withStyle(ChatFormatting.RED, ChatFormatting.BOLD));
             for (ServerPlayer p : player.getServer().getPlayerList().getPlayers()) {
                 p.playNotifySound(SoundEvents.RAID_HORN.value(), SoundSource.MASTER, 0.6f, 1.4f);
             }
         } else if (Race.chance(player) <= RaceConfig.get().race.quietAboveChance) {
-            Race.broadcast(Component.translatable("shiny.cobblemonshinyrace.captured", player.getDisplayName(), name)
+            Show.notice(player, Component.translatable("notice.cobblemonshinyrace.captured", name),
+                    Component.translatable("shiny.cobblemonshinyrace.captured", player.getDisplayName(), name)
                     .withStyle(ChatFormatting.YELLOW));
         }
     }

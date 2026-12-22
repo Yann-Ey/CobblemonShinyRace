@@ -5,6 +5,8 @@ import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
 import com.cobblemon.mod.common.pokemon.Pokemon;
 import io.github.yanney.cobblemonshinyrace.CobblemonShinyRace;
 import io.github.yanney.cobblemonshinyrace.config.RaceConfig;
+import io.github.yanney.cobblemonshinyrace.game.Show;
+import io.github.yanney.cobblemonshinyrace.network.NoticePayload;
 import io.github.yanney.cobblemonshinyrace.game.GameManager;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
@@ -76,17 +78,18 @@ public final class Finale {
             BuiltInRegistries.ITEM.getOptional(ResourceLocation.fromNamespaceAndPath("cobblemon", "master_ball"))
                     .ifPresent(item -> p.getInventory().placeItemBackInInventory(new ItemStack(item)));
         }
-        Race.broadcast(Component.translatable(cfg.masterBall ? "finale.cobblemonshinyrace.first_ball" : "finale.cobblemonshinyrace.first",
+        Show.notice(p, Component.translatable("notice.cobblemonshinyrace.first"), Component.translatable(cfg.masterBall ? "finale.cobblemonshinyrace.first_ball" : "finale.cobblemonshinyrace.first",
                 p.getDisplayName()).withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD));
-        if (cfg.legendary) countdown(cfg.legendaryDelaySeconds);
+        if (cfg.legendary) countdown(p.getServer(), cfg.legendaryDelaySeconds);
         else over(p.getServer());
     }
 
     /** Lance le compte à rebours du légendaire (premier 100 %, fin de partie proche ou commande). */
-    public static void countdown(int seconds) {
+    public static void countdown(MinecraftServer server, int seconds) {
         state = State.COUNTDOWN;
         ticks = seconds * 20;
-        Race.broadcast(Component.translatable("finale.cobblemonshinyrace.countdown", seconds).withStyle(ChatFormatting.LIGHT_PURPLE));
+        Show.notice(server, NoticePayload.STAR, Component.translatable("notice.cobblemonshinyrace.countdown", seconds),
+                Component.translatable("finale.cobblemonshinyrace.countdown", seconds).withStyle(ChatFormatting.LIGHT_PURPLE));
     }
 
     public static void tick(MinecraftServer server) {
@@ -95,7 +98,7 @@ public final class Finale {
             case WAITING -> {
                 // Sur une partie très courte, on attend au moins la moitié du temps.
                 long latest = Math.min(cfg.legendaryLatestMinutes * 60L, GameManager.totalSeconds() / 2);
-                if (cfg.legendary && GameManager.secondsLeft() <= latest) countdown(30);
+                if (cfg.legendary && GameManager.secondsLeft() <= latest) countdown(server, 30);
             }
             case COUNTDOWN -> {
                 if (--ticks <= 0) spawn(server);
@@ -129,12 +132,14 @@ public final class Finale {
         goneTicks = 0;
         Component name = legendary.getPokemon().getSpecies().getTranslatedName();
         CobblemonShinyRace.LOGGER.info("Légendaire shiny {} en {}", species, pos.toShortString());
+        Show.boss(server, legendary.getPokemon(),
+                Component.translatable("finale.cobblemonshinyrace.title", name).withStyle(ChatFormatting.LIGHT_PURPLE),
+                Component.translatable("finale.cobblemonshinyrace.subtitle"));
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
-            GameManager.title(p, Component.translatable("finale.cobblemonshinyrace.title", name).withStyle(ChatFormatting.LIGHT_PURPLE),
-                    Component.translatable("finale.cobblemonshinyrace.subtitle"));
             p.playNotifySound(SoundEvents.ENDER_DRAGON_GROWL, SoundSource.MASTER, 0.8f, 1.2f);
         }
-        Race.broadcast(Component.translatable("finale.cobblemonshinyrace.spawned", name, pos.getX(), pos.getY(), pos.getZ())
+        Show.notice(server, NoticePayload.STAR, Component.translatable("notice.cobblemonshinyrace.legendary", name),
+                Component.translatable("finale.cobblemonshinyrace.spawned", name, pos.getX(), pos.getY(), pos.getZ())
                 .withStyle(ChatFormatting.LIGHT_PURPLE, ChatFormatting.BOLD));
     }
 
@@ -206,7 +211,8 @@ public final class Finale {
             return;
         }
         if (++goneTicks < GRACE_TICKS) return;
-        Race.broadcast(Component.translatable("finale.cobblemonshinyrace.lost", legendary.getPokemon().getSpecies().getTranslatedName())
+        Show.notice(server, NoticePayload.STAR, Component.translatable("notice.cobblemonshinyrace.lost",
+                legendary.getPokemon().getSpecies().getTranslatedName()), Component.translatable("finale.cobblemonshinyrace.lost", legendary.getPokemon().getSpecies().getTranslatedName())
                 .withStyle(ChatFormatting.RED));
         over(server);
     }
@@ -215,7 +221,7 @@ public final class Finale {
         if (state != State.ALIVE || !pokemon.getUuid().equals(legendary.getPokemon().getUuid())) return;
         Component name = pokemon.getSpecies().getTranslatedName();
         for (ServerPlayer p : player.getServer().getPlayerList().getPlayers()) {
-            GameManager.title(p, player.getDisplayName().copy().withStyle(ChatFormatting.GOLD),
+            Show.sign(p, player.getDisplayName().copy().withStyle(ChatFormatting.GOLD),
                     Component.translatable("finale.cobblemonshinyrace.captured", name));
             p.playNotifySound(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundSource.MASTER, 1f, 1f);
         }
@@ -228,7 +234,8 @@ public final class Finale {
         release();
         int minutes = RaceConfig.get().twists.prepMinutes;
         if (GameManager.shortenTo(minutes * 60L)) {
-            Race.broadcast(Component.translatable("finale.cobblemonshinyrace.prep", minutes).withStyle(ChatFormatting.YELLOW));
+            Show.notice(server, NoticePayload.BALL, Component.translatable("game.cobblemonshinyrace.warning", minutes),
+                    Component.translatable("finale.cobblemonshinyrace.prep", minutes).withStyle(ChatFormatting.YELLOW));
         }
     }
 

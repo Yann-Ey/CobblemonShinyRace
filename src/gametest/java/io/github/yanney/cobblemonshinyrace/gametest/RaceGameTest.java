@@ -220,7 +220,7 @@ public class RaceGameTest implements FabricGameTest {
         Item ball = item("master_ball");
         helper.assertTrue(a.getInventory().countItem(ball) == 1 && b.getInventory().countItem(ball) == 0,
                 "seul le premier reçoit la Master Ball");
-        Finale.countdown(1);
+        Finale.countdown(helper.getLevel().getServer(), 1);
         helper.runAfterDelay(40, () -> {
             PokemonEntity legendary = Finale.target();
             helper.assertTrue(legendary != null && legendary.getPokemon().getShiny(), "aucun légendaire shiny");

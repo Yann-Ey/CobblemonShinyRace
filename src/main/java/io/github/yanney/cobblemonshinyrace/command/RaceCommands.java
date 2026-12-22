@@ -9,6 +9,7 @@ import io.github.yanney.cobblemonshinyrace.game.ArenaStructure;
 import io.github.yanney.cobblemonshinyrace.game.GameManager;
 import io.github.yanney.cobblemonshinyrace.game.GameSetup;
 import io.github.yanney.cobblemonshinyrace.game.MidDuel;
+import io.github.yanney.cobblemonshinyrace.game.Show;
 import io.github.yanney.cobblemonshinyrace.race.Finale;
 import io.github.yanney.cobblemonshinyrace.race.FlashChallenge;
 import io.github.yanney.cobblemonshinyrace.race.Race;
@@ -151,11 +152,15 @@ public final class RaceCommands {
                         .then(Commands.literal("legendaire").executes(ctx -> {
                             if (!running(ctx.getSource())) return 0;
                             Finale.reset();
-                            Finale.countdown(5);
+                            Finale.countdown(ctx.getSource().getServer(), 5);
                             return 1;
                         }))
                         .then(Commands.literal("duel").executes(ctx -> {
                             MidDuel.announce(ctx.getSource().getServer());
+                            return 1;
+                        }))
+                        .then(Commands.literal("pantheon").executes(ctx -> {
+                            Show.hall(ctx.getSource().getServer(), ctx.getSource().getPlayerOrException());
                             return 1;
                         }))
                         .then(Commands.literal("seed")
