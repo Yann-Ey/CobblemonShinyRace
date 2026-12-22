@@ -17,3 +17,7 @@ Chance par joueur (0, 30, 100 %), paliers, fabrication, vol, sacrifice, équipe 
 
 ## À mesurer pendant la première vraie partie
 Temps pour atteindre chaque palier, nombre de shiny par minute à 100 %.
+
+## Déjà vu en jeu (2026-12-22, serveur et deux vrais clients dans le cloud)
+Menu, tableau, flèche et rayon, chances (54 shiny sur 54 apparitions à 100 %, 0 sur 50 à 0 %, en même temps), défi éclair, légendaire, lancement du mini-duel, combat final niveau 50 et bilan : OK.
+NON TESTÉ : capture à la Ball, sacrifice depuis le PC, stade réel, vraie partie de 2 h.

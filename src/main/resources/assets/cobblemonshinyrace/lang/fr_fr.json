@@ -11,7 +11,7 @@
   "setup.cobblemonshinyrace.state.ready": "● PRÊT",
   "setup.cobblemonshinyrace.state.running": "● EN COURS %s",
   "setup.cobblemonshinyrace.cat.game": "Partie",
-  "setup.cobblemonshinyrace.cat.twists": "Rebondissements",
+  "setup.cobblemonshinyrace.cat.twists": "Surprises",
   "setup.cobblemonshinyrace.cat.arena": "Stade",
   "setup.cobblemonshinyrace.opt.duration": "Durée",
   "setup.cobblemonshinyrace.opt.duration.desc": "Temps de course avant le stade. Elle se raccourcit une fois le légendaire capturé.",
