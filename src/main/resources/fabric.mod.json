@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "id": "cobblemonshinyrace",
+  "version": "${version}",
+  "name": "Cobblemon Shiny Race",
+  "description": "Course au 100 % shiny : des paliers de défis font monter ta propre chance de shiny, un shiny est à celui qui le capture, légendaire shiny final et combat au stade avec des shiny uniquement.",
+  "authors": [
+    "Yann-Ey"
+  ],
+  "contact": {
+    "sources": "https://github.com/Yann-Ey/CobblemonShinyRace"
+  },
+  "license": "All-Rights-Reserved",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "io.github.yanney.cobblemonshinyrace.CobblemonShinyRace"
+    ],
+    "client": [
+      "io.github.yanney.cobblemonshinyrace.client.CobblemonShinyRaceClient"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "~1.21.1",
+    "java": ">=21",
+    "fabric-api": "*",
+    "cobblemon": ">=1.8.2"
+  }
+}
