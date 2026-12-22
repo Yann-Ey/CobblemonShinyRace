@@ -3,17 +3,22 @@ package io.github.yanney.cobblemonshinyrace.race;
 import com.cobblemon.mod.common.api.pokemon.PokemonProperties;
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
 import com.cobblemon.mod.common.pokemon.Pokemon;
+import com.google.gson.JsonObject;
 import io.github.yanney.cobblemonshinyrace.CobblemonShinyRace;
 import io.github.yanney.cobblemonshinyrace.config.RaceConfig;
 import io.github.yanney.cobblemonshinyrace.game.Show;
 import io.github.yanney.cobblemonshinyrace.network.NoticePayload;
 import io.github.yanney.cobblemonshinyrace.game.GameManager;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.TickTask;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -37,6 +42,10 @@ public final class Finale {
     /** Le légendaire est ramené à son point d'apparition s'il s'en éloigne sans joueur à proximité. */
     private static final double LEASH = 24, PLAYER_NEAR = 64;
     private static final int GRACE_TICKS = 100;
+    /** Marque du légendaire de la partie, gardée avec lui dans le monde. */
+    private static final String TAG = "cobblemonshinyrace_finale";
+    /** Partie coupée pendant la chasse : le légendaire revient 30 s après la reprise. */
+    private static final int RESPAWN_TICKS = 600;
 
     private static State state = State.WAITING;
     private static int ticks;
@@ -46,6 +55,42 @@ public final class Finale {
     private static Vec3 home;
 
     private Finale() {}
+
+    /** Un légendaire resté dans le monde après un plantage est retiré : la reprise en fait venir un nouveau. */
+    public static void register() {
+        ServerEntityEvents.ENTITY_LOAD.register((entity, world) -> {
+            if (!entity.getTags().contains(TAG) || legendary != null && entity.getUUID().equals(legendary.getUUID())) return;
+            MinecraftServer server = world.getServer();
+            server.tell(new TickTask(server.getTickCount(), entity::discard));
+        });
+    }
+
+    public static JsonObject save() {
+        JsonObject o = new JsonObject();
+        o.addProperty("state", state.name());
+        o.addProperty("ticks", ticks);
+        if (home != null) {
+            o.addProperty("level", level.dimension().location().toString());
+            o.addProperty("x", home.x);
+            o.addProperty("z", home.z);
+        }
+        return o;
+    }
+
+    public static void load(MinecraftServer server, JsonObject saved) {
+        reset();
+        state = State.valueOf(saved.get("state").getAsString());
+        ticks = saved.get("ticks").getAsInt();
+        if (state == State.ALIVE) {
+            state = State.COUNTDOWN;
+            ticks = RESPAWN_TICKS;
+        }
+        if (!saved.has("level")) return;
+        // Après un plantage, la zone du légendaire est encore gardée chargée.
+        level = server.getLevel(ResourceKey.create(Registries.DIMENSION, ResourceLocation.parse(saved.get("level").getAsString())));
+        home = new Vec3(saved.get("x").getAsDouble(), 0, saved.get("z").getAsDouble());
+        release();
+    }
 
     /** Fin ou début de partie : retire le légendaire resté en jeu et libère les zones gardées chargées. */
     public static void reset() {
@@ -127,6 +172,7 @@ public final class Finale {
         legendary.getPokemon().setShiny(true);
         legendary.setPersistenceRequired();
         legendary.moveTo(home.x, home.y, home.z, 0f, 0f);
+        legendary.addTag(TAG);
         level.addFreshEntity(legendary);
         state = State.ALIVE;
         goneTicks = 0;

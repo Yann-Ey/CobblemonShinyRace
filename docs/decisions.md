@@ -16,3 +16,5 @@
 - Seul en jeu, le mod marche aussi : le légendaire apparaît près du joueur.
 - Les défis s'affichent en maintenant Tab, et 7 s quand ils changent.
 - La barre de boss du chrono n'est gardée que pour un client sans le mod.
+- La touche de combat de Cobblemon (R) est libérée toute seule au lancement : les raccourcis d'autres mods (Iris, JEI…) restés par défaut dessus sont retirés.
+- Partie gardée dans `<monde>/cobblemonshinyrace/partie.json` (toutes les 10 s). Au retour, elle attend en pause que tout le monde soit là ; `/shiny resume` repart sans attendre. `/shiny stop` l'efface.
