@@ -21,7 +21,7 @@ Minecraft 1.21.1, Fabric, Java 21, mappings Mojang, Cobblemon 1.8.4. Aucun autre
 - 3 échecs sur la même erreur : on arrête, on écrit le problème dans l'issue/PR avec les logs, on passe à la suite.
 - Questions à Yann : regroupées, avec une option par défaut. Les choix réversibles avancent sur le défaut.
 - Hasard de gameplay : toujours `GameManager.random()`, jamais `new Random()` (rend les parties rejouables avec `/shiny debug seed`). Le tirage des défis dépend uniquement de la graine de la partie (`Race.draw`).
-- Chaque événement important a une commande `/shiny debug …` (palier, eclair, legendaire, duel, seed) (test rapide + plan de secours en tournage).
+- Chaque événement important a une commande `/shiny debug …` (palier, eclair, legendaire, duel, pantheon, seed) (test rapide + plan de secours en tournage).
 - Une fonctionnalité de gameplay arrive avec son test : JUnit (`src/test`) pour la logique pure, GameTest (`src/gametest`) pour le comportement en jeu. Deux tests qui touchent un état global (partie, config…) ont des `batch` différents.
 - Entités créées par le mod et nécessaires à la progression : `setPersistenceRequired()` (sinon elles disparaissent et bloquent la partie).
 

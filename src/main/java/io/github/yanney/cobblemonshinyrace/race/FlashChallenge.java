@@ -4,6 +4,8 @@ import com.cobblemon.mod.common.api.types.ElementalType;
 import com.cobblemon.mod.common.api.types.ElementalTypes;
 import com.cobblemon.mod.common.pokemon.Pokemon;
 import io.github.yanney.cobblemonshinyrace.config.RaceConfig;
+import io.github.yanney.cobblemonshinyrace.game.Show;
+import io.github.yanney.cobblemonshinyrace.network.NoticePayload;
 import io.github.yanney.cobblemonshinyrace.game.GameManager;
 import io.github.yanney.cobblemonshinyrace.game.GameStats;
 import net.minecraft.ChatFormatting;
@@ -49,7 +51,8 @@ public final class FlashChallenge {
         if (kind != null) {
             if (--ticksLeft <= 0) {
                 kind = null;
-                Race.broadcast(Component.translatable("flash.cobblemonshinyrace.nobody").withStyle(ChatFormatting.GRAY));
+                Show.notice(server, NoticePayload.BOLT, Component.translatable("notice.cobblemonshinyrace.flash_lost"),
+                        Component.translatable("flash.cobblemonshinyrace.nobody").withStyle(ChatFormatting.GRAY));
             }
             return;
         }
@@ -69,10 +72,9 @@ public final class FlashChallenge {
         type = types.isEmpty() ? null : types.get(random.nextInt(types.size()));
         ticksLeft = cfg.flashDurationSeconds * 20;
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
-            GameManager.title(p, Component.translatable("flash.cobblemonshinyrace.title").withStyle(ChatFormatting.AQUA), label());
+            Show.sign(p, Component.translatable("flash.cobblemonshinyrace.title").withStyle(ChatFormatting.AQUA), label());
             p.playNotifySound(SoundEvents.TRIDENT_THUNDER.value(), SoundSource.MASTER, 0.7f, 1.3f);
         }
-        Race.broadcast(Component.translatable("flash.cobblemonshinyrace.start", label()).withStyle(ChatFormatting.AQUA));
     }
 
     /** Texte du défi éclair en cours. */
@@ -109,7 +111,8 @@ public final class FlashChallenge {
         for (ServerPlayer other : p.getServer().getPlayerList().getPlayers()) {
             other.playNotifySound(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundSource.MASTER, 0.8f, 1.3f);
         }
-        Race.broadcast(Component.translatable("flash.cobblemonshinyrace.won", p.getDisplayName(), Race.percent(Race.chance(p)), seconds)
+        Show.notice(p, Component.translatable("notice.cobblemonshinyrace.flash_won"),
+                Component.translatable("flash.cobblemonshinyrace.won", p.getDisplayName(), Race.percent(Race.chance(p)), seconds)
                 .withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD));
     }
 }

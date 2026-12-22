@@ -133,11 +133,43 @@ final class FairGui {
         g.drawString(font, s, cx - font.width(s) / 2, y, color, false);
     }
 
-    /** Tête d'un joueur (8 pixels fois {@code scale}) cernée d'encre ; {@code x, y} est le coin du contour. */
-    static void face(GuiGraphics g, String name, int x, int y, int scale) {
+    static PlayerSkin skin(String name) {
         var connection = Minecraft.getInstance().getConnection();
         PlayerInfo info = connection == null ? null : connection.getPlayerInfo(name);
-        PlayerSkin skin = info != null ? info.getSkin() : DefaultPlayerSkin.get(new UUID(0, name.hashCode()));
+        return info != null ? info.getSkin() : DefaultPlayerSkin.get(new UUID(0, name.hashCode()));
+    }
+
+    /** Retrait d'une ligne de rectangle aux coins ronds, en pixels. */
+    static int inset(int row, int h, int radius) {
+        int d = Math.max(radius - 1 - row, row - (h - radius));
+        if (d <= 0) return 0;
+        double r = radius - .5;
+        return Math.max(0, (int) Math.ceil(radius - 1 - Math.sqrt(Math.max(0, r * r - d * d))));
+    }
+
+    static void round(GuiGraphics g, int x, int y, int w, int h, int radius, int color) {
+        for (int row = 0; row < h; row++) {
+            int in = inset(row, h, radius);
+            g.fill(x + in, y + row, x + w - in, y + row + 1, color);
+        }
+    }
+
+    /** Jauge en gélule ; {@code fill} et {@code ghost} (ce qui vient d'être perdu) vont de 0 à 1. */
+    static void gauge(GuiGraphics g, int x, int y, int w, int h, float fill, float ghost, int light, int main, int dark) {
+        round(g, x, y, w, h, h / 2 + 1, INK);
+        int iw = w - 2, ih = h - 2, full = Math.round(iw * fill), lost = Math.round(iw * ghost);
+        for (int row = 0; row < ih; row++) {
+            int in = inset(row, ih, ih / 2 + 1), x0 = x + 1 + in, x1 = x + 1 + iw - in, ry = y + 1 + row;
+            g.fill(x0, ry, x1, ry + 1, 0xFF3A2A30);
+            int l = Math.min(x1, x + 1 + lost), e = Math.min(x1, x + 1 + full - (full > ih ? in : 0));
+            if (l > x0) g.fill(x0, ry, l, ry + 1, 0xFFF4EAD0);
+            if (e > x0) g.fill(x0, ry, e, ry + 1, row <= ih / 3 ? light : row == ih - 1 ? dark : main);
+        }
+    }
+
+    /** Tête d'un joueur (8 pixels fois {@code scale}) cernée d'encre ; {@code x, y} est le coin du contour. */
+    static void face(GuiGraphics g, String name, int x, int y, int scale) {
+        PlayerSkin skin = skin(name);
         int size = 8 * scale;
         g.fill(x, y, x + size + 2, y + size + 2, INK);
         PlayerFaceRenderer.draw(g, skin, x + 1, y + 1, size);

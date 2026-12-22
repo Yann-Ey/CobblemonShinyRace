@@ -3,7 +3,9 @@ package io.github.yanney.cobblemonshinyrace.client;
 import com.cobblemon.mod.common.client.CobblemonClient;
 import io.github.yanney.cobblemonshinyrace.client.FairGui.Sprite;
 import io.github.yanney.cobblemonshinyrace.network.HudPayload;
+import io.github.yanney.cobblemonshinyrace.network.ScenePayload;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
+import net.minecraft.Util;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -23,6 +25,7 @@ import java.util.List;
  * <ul>
  *   <li>en bas à droite, l'heure, puis la tête et la chance de chaque joueur ;</li>
  *   <li>au-dessus du shiny le plus proche ou du légendaire, une étincelle et sa distance ;</li>
+ *   <li>en haut, la barre du légendaire tant qu'il est en vie ; à droite, les notifications ;</li>
  *   <li>mes défis sur une feuille, en maintenant la touche de la liste des joueurs (Tab) ou quand ils changent.</li>
  * </ul>
  * La touche H cache tout. En jeu, ni bois ni cadre : la fête foraine est réservée au menu.
@@ -35,6 +38,9 @@ final class RaceHud {
     /** Caméra de la dernière image, pour savoir où une position du monde tombe sur l'écran. */
     private static final Matrix4f VIEW = new Matrix4f();
     private static Vec3 camera = Vec3.ZERO;
+    /** Arrivée de la barre de boss (0 : pas de boss), dernière image, jauge affichée et trace de ce qui vient d'être perdu. */
+    private static long bossSince, bossLast;
+    private static float bossHealth, bossGhost;
 
     private RaceHud() {}
 
@@ -47,9 +53,15 @@ final class RaceHud {
     static void render(GuiGraphics g, DeltaTracker delta) {
         Minecraft mc = Minecraft.getInstance();
         HudPayload hud = ClientGameState.hud;
-        if (hud == null || mc.options.hideGui || mc.player == null || !ClientGameState.hudVisible) return;
+        if (mc.options.hideGui || mc.player == null || !ClientGameState.hudVisible || Scenes.playing()) return;
         // En combat, l'interface de Cobblemon prend toute la place.
         if (CobblemonClient.INSTANCE.getBattle() != null) return;
+        Notices.render(g, mc.font);
+        if (hud == null) {
+            bossSince = 0;
+            return;
+        }
+        renderBoss(g, mc.font, hud);
         boolean details = mc.options.keyPlayerList.isDown();
         int top = renderPlayers(g, mc, hud, details);
         if (details || ClientGameState.tasksJustChanged()) renderTasks(g, mc.font, hud.tasks(), top - 6);
@@ -126,6 +138,38 @@ final class RaceHud {
         Component text = t.label();
         if (t.goal() > 1 && t.progress() < t.goal()) text = text.copy().append(" " + t.progress() + "/" + t.goal());
         return font.split(text, SHEET - 22);
+    }
+
+    // ---------------------------------------------------------------- barre de boss
+
+    /** Portrait rond, nom, niveau et jauge en gélule, en haut au centre ; elle descend quand le boss arrive. */
+    private static void renderBoss(GuiGraphics g, Font font, HudPayload hud) {
+        if (hud.boss().isEmpty()) {
+            bossSince = 0;
+            return;
+        }
+        HudPayload.Boss boss = hud.boss().get();
+        long now = Util.getMillis();
+        float health = boss.health() / 1000f;
+        if (bossSince == 0) {
+            bossSince = now;
+            bossHealth = bossGhost = 0;
+        }
+        float t = (now - bossSince) / 1000f, step = Math.min(.1f, (now - bossLast) / 1000f);
+        bossLast = now;
+        // La jauge se remplit à l'arrivée, puis suit les PV ; la partie perdue s'efface plus lentement.
+        if (t > .3f) bossHealth = Mth.approach(bossHealth, health, step * 1.6f);
+        bossGhost = Math.max(bossHealth, bossGhost - step * .35f);
+        int x = g.guiWidth() / 2 - 84, y = Math.round(-44 + 50 * Scenes.overshoot(t / .42f));
+        ScenePayload.Mon mon = boss.mon();
+        FairGui.gauge(g, x + 30, y + 17, 138, 9, bossHealth, bossGhost, 0xFFD07AF0, 0xFF9A3FD0, 0xFF64208F);
+        FairGui.round(g, x, y, 36, 36, 10, FairGui.INK);
+        FairGui.round(g, x + 1, y + 1, 34, 34, 9, mon.shiny() ? 0xFFFFD45A : FairGui.CREAM);
+        PokeArt.of(mon).head(g, x + 2, y + 2, 8);
+        FairGui.text(g, font, mon.name().getString(), x + 40, y + 6, FairGui.CREAM);
+        String level = String.valueOf(mon.level());
+        FairGui.text(g, font, level, x + 166 - font.width(level), y + 6, FairGui.YELLOW);
+        if (mon.shiny()) FairGui.sprite(g, Sprite.SPARKLE, x + 27, y - 4);
     }
 
     // ---------------------------------------------------------------- repère au-dessus de la cible

@@ -9,6 +9,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Serveur → client, une fois par seconde pendant une partie : de quoi dessiner l'heure, les joueurs et le repère.
@@ -20,9 +21,10 @@ import java.util.List;
  * @param rows        une ligne par joueur
  * @param tasks       défis en cours du joueur qui reçoit ce paquet, puis défi éclair éventuel
  * @param target      shiny montré par le repère
+ * @param boss        légendaire en vie, pour la barre de boss
  */
 public record HudPayload(boolean running, int secondsLeft, int nextEvent, int eventIn, List<Row> rows, List<Task> tasks,
-                         Target target) implements CustomPacketPayload {
+                         Target target, Optional<Boss> boss) implements CustomPacketPayload {
     public static final int EVENT_ARENA = 0, EVENT_DUEL = 1, EVENT_DUEL_NOW = 2, EVENT_LEGENDARY = 3, EVENT_FLASH = 4;
 
     /** Un joueur : nom, chance de shiny en millièmes, bonus éclair actif, shiny possédés. */
@@ -58,10 +60,19 @@ public record HudPayload(boolean running, int secondsLeft, int nextEvent, int ev
                 Target::new);
     }
 
+    /** Barre de boss : le Pokémon et ses PV restants en millièmes. */
+    public record Boss(ScenePayload.Mon mon, int health) {
+        public static final StreamCodec<RegistryFriendlyByteBuf, Boss> CODEC = StreamCodec.composite(
+                ScenePayload.Mon.CODEC, Boss::mon,
+                ByteBufCodecs.VAR_INT, Boss::health,
+                Boss::new);
+    }
+
     public static final Type<HudPayload> TYPE = new Type<>(CobblemonShinyRace.id("hud"));
     // Plus de 6 champs : StreamCodec.composite ne suffit pas, on écrit l'encodage à la main.
     private static final StreamCodec<RegistryFriendlyByteBuf, List<Row>> ROWS = Row.CODEC.apply(ByteBufCodecs.list());
     private static final StreamCodec<RegistryFriendlyByteBuf, List<Task>> TASKS = Task.CODEC.apply(ByteBufCodecs.list());
+    private static final StreamCodec<RegistryFriendlyByteBuf, Optional<Boss>> BOSS = ByteBufCodecs.optional(Boss.CODEC);
     public static final StreamCodec<RegistryFriendlyByteBuf, HudPayload> CODEC = StreamCodec.of(
             (buf, p) -> {
                 buf.writeBoolean(p.running);
@@ -71,12 +82,13 @@ public record HudPayload(boolean running, int secondsLeft, int nextEvent, int ev
                 ROWS.encode(buf, p.rows);
                 TASKS.encode(buf, p.tasks);
                 Target.CODEC.encode(buf, p.target);
+                BOSS.encode(buf, p.boss);
             },
             buf -> new HudPayload(buf.readBoolean(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(),
-                    ROWS.decode(buf), TASKS.decode(buf), Target.CODEC.decode(buf)));
+                    ROWS.decode(buf), TASKS.decode(buf), Target.CODEC.decode(buf), BOSS.decode(buf)));
 
     public static HudPayload stopped() {
-        return new HudPayload(false, 0, EVENT_ARENA, 0, List.of(), List.of(), Target.EMPTY);
+        return new HudPayload(false, 0, EVENT_ARENA, 0, List.of(), List.of(), Target.EMPTY, Optional.empty());
     }
 
     /** « 57:55 » ou « 1:12:00 ». */

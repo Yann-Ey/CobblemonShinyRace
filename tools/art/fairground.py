@@ -19,8 +19,8 @@ from PIL import Image
 OUT = Path(__file__).resolve().parents[2] / "src/main/resources/assets/cobblemonshinyrace/textures/gui/fairground.png"
 
 INK = (24, 15, 10)
-LIGHT_WOOD = ((62, 40, 24), (94, 63, 38), (108, 73, 44), (119, 82, 50), (134, 95, 60))
-DARK_WOOD = ((38, 24, 14), (58, 37, 22), (67, 43, 25), (76, 50, 30), (92, 62, 38))
+LIGHT_WOOD = ((74, 49, 30), (100, 68, 42), (108, 74, 46), (117, 82, 52))
+DARK_WOOD = ((44, 28, 17), (62, 40, 24), (68, 44, 27), (76, 50, 31))
 CLOTH = (0x42, 0x57, 0xA8)
 CREAM = (0xF0, 0xE4, 0xC8)
 RED = (0xD8, 0x38, 0x2C)
@@ -96,33 +96,16 @@ def sprite(art, colors=GOLDS):
     return img
 
 
-def planks(tones, rng):
-    """Une tuile 16x16 de planches : deux lames, veines courtes, joint sombre, coupes décalées et clous."""
-    tile = Image.new("RGBA", (16, 16))
-    for board in range(2):
-        base = rng.choice((2, 2, 3))
-        cut = rng.choice((None, None, None, None, None, 3, 12))
-        for row in range(8):
-            y, x = board * 8 + row, 0
-            while x < 16:
-                run = rng.randint(3, 8)
-                tone = base + rng.choice((0, 0, 0, -1, 1))
-                for i in range(x, min(16, x + run)):
-                    level = 0 if row == 7 else 4 if row == 0 else max(1, min(4, tone))
-                    rect(tile, i, y, 1, 1, tones[0 if i == cut and row < 7 else level])
-                x += run
-        if cut is not None:
-            for nail in (cut - 2, cut + 2):
-                rect(tile, nail, board * 8 + 3, 1, 1, tones[0])
-    return tile
-
-
 def wood(tones, seed):
+    """64x64 de bois calme (demande de Yann : pas trop détaillé) : lames de 16 pixels, une coupe par lame, peu de veines."""
     rng = random.Random(seed)
-    img = Image.new("RGBA", (64, 64))
-    for y in range(0, 64, 16):
-        for x in range(0, 64, 16):
-            img.paste(planks(tones, rng), (x, y))
+    img = Image.new("RGBA", (64, 64), tones[2] + (255,))
+    for y, cut in zip(range(0, 64, 16), (40, 12, 54, 26)):
+        rect(img, 0, y, 64, 1, tones[3])
+        rect(img, 0, y + 15, 64, 1, tones[0])
+        rect(img, cut, y, 1, 15, tones[0])
+        for _ in range(2):
+            rect(img, rng.randint(0, 50), y + rng.choice((5, 8, 11)), rng.randint(6, 12), 1, tones[1])
     return img
 
 

@@ -14,6 +14,8 @@ import com.cobblemon.mod.common.battles.SuccessfulBattleStart;
 import com.cobblemon.mod.common.pokemon.Pokemon;
 import io.github.yanney.cobblemonshinyrace.CobblemonShinyRace;
 import io.github.yanney.cobblemonshinyrace.config.RaceConfig;
+import io.github.yanney.cobblemonshinyrace.network.NoticePayload;
+import io.github.yanney.cobblemonshinyrace.network.ScenePayload;
 import io.github.yanney.cobblemonshinyrace.race.ShinyTeam;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
@@ -40,6 +42,8 @@ public final class MidDuel {
     private static final int ANNOUNCE_TICKS = 100;
 
     private static final Set<UUID> BATTLES = new HashSet<>();
+    /** Paires tirées au sort, pendant leur écran de duel. */
+    private static final List<UUID[]> PAIRS = new ArrayList<>();
     /** Attente maximale si un joueur est déjà en combat au moment du duel. */
     private static final int MAX_WAIT_SECONDS = 60;
     private static int startIn = -1;
@@ -59,6 +63,7 @@ public final class MidDuel {
 
     public static void reset() {
         BATTLES.clear();
+        PAIRS.clear();
         waited = 0;
         startIn = -1;
     }
@@ -69,7 +74,7 @@ public final class MidDuel {
         reset();
         startIn = ANNOUNCE_TICKS;
         for (ServerPlayer p : srv.getPlayerList().getPlayers()) {
-            GameManager.title(p, Component.translatable("duel.cobblemonshinyrace.title").withStyle(ChatFormatting.GOLD),
+            Show.sign(p, Component.translatable("duel.cobblemonshinyrace.title").withStyle(ChatFormatting.GOLD),
                     Component.translatable("duel.cobblemonshinyrace.subtitle", RaceConfig.get().twists.duelLevel));
             p.playNotifySound(SoundEvents.RAID_HORN.value(), SoundSource.MASTER, 1f, 1f);
         }
@@ -90,6 +95,14 @@ public final class MidDuel {
             startIn = 20;
             return;
         }
+        if (PAIRS.isEmpty()) {
+            pair(srv);
+            // Le combat attend la fin de l'écran de duel.
+            if (!PAIRS.isEmpty()) {
+                startIn = ScenePayload.VERSUS_TICKS;
+                return;
+            }
+        }
         startIn = -1;
         startBattles(srv);
         if (BATTLES.isEmpty()) resume(srv);
@@ -100,14 +113,29 @@ public final class MidDuel {
                 RaceConfig.get().twists.duelLevel);
     }
 
-    private static void startBattles(MinecraftServer srv) {
+    /** Tire les paires au sort et montre l'écran de duel ; un spectateur voit la première paire. */
+    private static void pair(MinecraftServer srv) {
         List<ServerPlayer> players = new ArrayList<>();
         for (ServerPlayer p : srv.getPlayerList().getPlayers()) if (canFight(p)) players.add(p);
         Collections.shuffle(players, GameManager.random());
         for (int i = 0; i + 1 < players.size(); i += 2) {
-            record(BattleBuilder.INSTANCE.pvp1v1(players.get(i), players.get(i + 1), null, null,
-                    format(BattleFormat.Companion.getGEN_9_SINGLES()), false, true), srv);
+            ServerPlayer a = players.get(i), b = players.get(i + 1);
+            PAIRS.add(new UUID[]{a.getUUID(), b.getUUID()});
+            List<ServerPlayer> viewers = new ArrayList<>(List.of(a, b));
+            if (i == 0) {
+                for (ServerPlayer p : srv.getPlayerList().getPlayers()) if (p.isSpectator()) viewers.add(p);
+            }
+            Show.versus(viewers, a, b);
         }
+    }
+
+    private static void startBattles(MinecraftServer srv) {
+        for (UUID[] pair : PAIRS) {
+            ServerPlayer a = srv.getPlayerList().getPlayer(pair[0]), b = srv.getPlayerList().getPlayer(pair[1]);
+            if (a == null || b == null) continue; // parti pendant l'écran de duel
+            record(BattleBuilder.INSTANCE.pvp1v1(a, b, null, null, format(BattleFormat.Companion.getGEN_9_SINGLES()), false, true), srv);
+        }
+        PAIRS.clear();
     }
 
     private static void record(BattleStartResult result, MinecraftServer srv) {
@@ -129,7 +157,8 @@ public final class MidDuel {
 
     private static void resume(MinecraftServer srv) {
         for (ServerPlayer p : srv.getPlayerList().getPlayers()) {
-            p.sendSystemMessage(Component.translatable("duel.cobblemonshinyrace.resume").withStyle(ChatFormatting.YELLOW));
+            Show.notice(p, NoticePayload.BALL, null, Component.translatable("notice.cobblemonshinyrace.resume"),
+                    Component.translatable("duel.cobblemonshinyrace.resume").withStyle(ChatFormatting.YELLOW));
         }
     }
 
@@ -173,19 +202,17 @@ public final class MidDuel {
         List<Pokemon> choices = onlyOne || inParty.isEmpty() ? new ArrayList<>(ShinyTeam.owned(loser)) : inParty;
         if (onlyOne) choices.removeAll(inParty);
         if (choices.isEmpty()) {
-            broadcast(winner, Component.translatable("duel.cobblemonshinyrace.nothing", loser.getDisplayName()).withStyle(ChatFormatting.GRAY));
+            Show.notice(loser, Component.translatable("notice.cobblemonshinyrace.nothing"),
+                    Component.translatable("duel.cobblemonshinyrace.nothing", loser.getDisplayName()).withStyle(ChatFormatting.GRAY));
             return;
         }
         Pokemon taken = choices.get(random.nextInt(choices.size()));
         if (!party.remove(taken)) Cobblemon.INSTANCE.getStorage().getPC(loser).remove(taken);
         Cobblemon.INSTANCE.getStorage().getParty(winner).add(taken); // équipe pleine : Cobblemon l'envoie au PC
-        broadcast(winner, Component.translatable("duel.cobblemonshinyrace.taken", winner.getDisplayName(),
+        Show.notice(winner, Component.translatable("notice.cobblemonshinyrace.taken", taken.getSpecies().getTranslatedName()),
+                Component.translatable("duel.cobblemonshinyrace.taken", winner.getDisplayName(),
                 taken.getDisplayName(false), loser.getDisplayName()).withStyle(ChatFormatting.LIGHT_PURPLE));
         winner.playNotifySound(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundSource.MASTER, 1f, 1f);
         loser.playNotifySound(SoundEvents.WITHER_SPAWN, SoundSource.MASTER, 0.6f, 1.4f);
-    }
-
-    private static void broadcast(ServerPlayer any, Component message) {
-        any.getServer().getPlayerList().broadcastSystemMessage(message, false);
     }
 }

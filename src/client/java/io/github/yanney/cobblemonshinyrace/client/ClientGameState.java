@@ -53,5 +53,8 @@ public final class ClientGameState {
     static void disconnect() {
         hud = null;
         tasksSeen = "";
+        Scenes.clear();
+        Notices.clear();
+        PokeArt.clear();
     }
 }

@@ -28,6 +28,9 @@ final class FakePlayers {
 
     static ServerPlayer join(GameTestHelper helper, String name, int index) {
         MinecraftServer server = helper.getLevel().getServer();
+        // Le serveur de test ne simule que le chunk du joueur : un Pokémon envoyé juste à côté y resterait figé, et le combat avec lui.
+        server.getPlayerList().setViewDistance(5);
+        server.getPlayerList().setSimulationDistance(5);
         GameProfile profile = new GameProfile(UUID.randomUUID(), name);
         ServerPlayer player = new ServerPlayer(server, helper.getLevel(), profile, ClientInformation.createDefault());
         Connection connection = new Connection(PacketFlow.SERVERBOUND);

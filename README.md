@@ -25,5 +25,7 @@ Fabric 1.21.1, Fabric API, Cobblemon 1.8.4 et ce mod, chez chaque joueur. `/shin
 
 Touche **H** : cacher ou montrer le HUD (modifiable dans les options de Minecraft). Maintenir **Tab** : mes défis et les shiny de chacun.
 
+Pour avoir les Pokémon en pixel art dans les scènes et la barre de boss, chaque joueur active le pack `pokemon-pixel-art.zip` (privé, non redistribuable, donc absent du dépôt). Sans lui, ce sont les modèles 3D de Cobblemon.
+
 ## Développement
 Règles : [AGENTS.md](AGENTS.md). Conception : [docs/conception.md](docs/conception.md). `./gradlew build runGametest` compile et teste.
