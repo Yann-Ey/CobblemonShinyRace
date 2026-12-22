@@ -270,8 +270,7 @@ public final class GameManager {
             if (s > 0 && s <= countdown) {
                 bar.setColor(BossEvent.BossBarColor.RED);
                 for (ServerPlayer p : server.getPlayerList().getPlayers()) {
-                    countdownTitle(p, Component.literal(String.valueOf(s)).withStyle(ChatFormatting.RED),
-                            Component.translatable("game.cobblemonshinyrace.arena.countdown", s).withStyle(ChatFormatting.GOLD));
+                    Show.count(p, (int) s, Component.translatable("game.cobblemonshinyrace.arena.countdown", s).withStyle(ChatFormatting.GOLD));
                     p.playNotifySound(SoundEvents.NOTE_BLOCK_PLING.value(), SoundSource.MASTER, 1f,
                             0.5f + Math.min(10, s) * 0.1f);
                 }
@@ -405,12 +404,6 @@ public final class GameManager {
         } catch (Exception e) {
             CobblemonShinyRace.LOGGER.warn("Impossible d'ouvrir le choix du starter", e);
         }
-    }
-
-    private static void countdownTitle(ServerPlayer p, Component title, Component subtitle) {
-        p.connection.send(new ClientboundSetTitlesAnimationPacket(0, 25, 5));
-        p.connection.send(new ClientboundSetSubtitleTextPacket(subtitle));
-        p.connection.send(new ClientboundSetTitleTextPacket(title));
     }
 
     /** Titre de Minecraft, pour un client sans le mod (sinon voir {@link Show}). */

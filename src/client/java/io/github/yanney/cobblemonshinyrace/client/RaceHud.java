@@ -193,6 +193,7 @@ final class RaceHud {
         if (clip.w <= 0) px = clip.x < 0 ? -1 : g.guiWidth() + 1;
         int x = Mth.clamp(Math.round(px), left, right);
         int y = clip.w <= 0 ? g.guiHeight() / 2 - 40 : Mth.clamp(Math.round(py), TOP, g.guiHeight() - BOTTOM);
+        y = Notices.below(x + half + 12, y - 11, 36) + 11;
         FairGui.sprite(g, Sprite.SPARKLE, x - 6, y);
         FairGui.centered(g, mc.font, value, x, y + 15, legendary ? FairGui.YELLOW : FairGui.CREAM);
         if (legendary) FairGui.centered(g, mc.font, target.name().getString(), x, y - 11, FairGui.YELLOW);
