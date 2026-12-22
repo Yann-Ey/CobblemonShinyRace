@@ -13,14 +13,30 @@ import java.util.List;
 final class Notices {
     private static final int MAX = 4, SLIDE_MS = 200, LIFE_MS = 5000;
 
-    private record Shown(NoticePayload notice, long since) {}
+    /** Le temps compte à partir du premier affichage : une notification reçue pendant une scène ou un combat attend la fin. */
+    private static final class Shown {
+        final NoticePayload notice;
+        long since;
+
+        Shown(NoticePayload notice) {
+            this.notice = notice;
+        }
+    }
 
     private static final List<Shown> SHOWN = new ArrayList<>();
 
+    /** Place prise à l'écran par les notifications de cette image. */
+    private static int edge, top, bottom;
+
     private Notices() {}
 
+    /** Hauteur où dessiner un repère de {@code height} pixels sans passer sur les notifications. */
+    static int below(int right, int y, int height) {
+        return !SHOWN.isEmpty() && right > edge && y < bottom && y + height > top ? bottom : y;
+    }
+
     static void add(NoticePayload notice) {
-        SHOWN.add(new Shown(notice, Util.getMillis()));
+        SHOWN.add(new Shown(notice));
         if (SHOWN.size() > MAX) SHOWN.remove(0);
     }
 
@@ -30,8 +46,11 @@ final class Notices {
 
     static void render(GuiGraphics g, Font font) {
         long now = Util.getMillis();
+        for (Shown s : SHOWN) if (s.since == 0) s.since = now;
         SHOWN.removeIf(s -> now - s.since > LIFE_MS);
         int y = g.guiHeight() * 18 / 100;
+        top = y - 4;
+        edge = g.guiWidth();
         for (Shown s : SHOWN) {
             long age = now - s.since, left = LIFE_MS - age;
             float in = Math.min(1, Math.min(age, left) / (float) SLIDE_MS);
@@ -51,7 +70,9 @@ final class Notices {
                 };
                 FairGui.sprite(g, icon, x - 4 - icon.w, y + 4 - icon.h / 2);
             }
+            edge = Math.min(edge, x - 20);
             y += 17;
         }
+        bottom = y;
     }
 }
