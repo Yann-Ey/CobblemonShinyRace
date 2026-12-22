@@ -12,7 +12,7 @@ Deux joueurs partent de 0 % de chances de shiny, montent à 100 % par des défis
 - `race/ShinySpotter` : son, rayon de lumière, cible de la flèche, et vol.
 - `race/FlashChallenge` : défi éclair. `race/Finale` : légendaire shiny. `race/ShinyTeam` : équipe du stade.
 - `game/GameManager` : chrono et déroulé. `game/MidDuel` : mini-duel. `game/ArenaStructure`, `game/ArenaBattles` : stade et combat final.
-- `client/RaceHud` : tableau et flèche. `client/SetupScreen` : menu.
+- `client/RaceHud` : HUD et repère. `client/SetupScreen` : menu en stand de foire. `client/FairGui` : dessin commun à tous les mods, avec la planche de `tools/art/fairground.py`.
 
 ## Pistes pour la suite
 - « Intrus » : un Pokémon qui se fait passer pour un shiny.

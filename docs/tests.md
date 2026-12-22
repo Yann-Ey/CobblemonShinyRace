@@ -7,9 +7,9 @@ Chance par joueur (0, 30, 100 %), paliers, fabrication, vol, sacrifice, équipe 
 
 ## En jeu (monde normal neuf, Fabric 1.21.1, Cobblemon 1.8.4)
 - A1. `/shiny menu` : réglages lisibles, « Lancer la partie » démarre le chrono et propose le starter.
-- A2. Tableau en bas à droite : pourcentages, défis et progression ; H le cache.
+- A2. En bas à droite : heure, têtes et pourcentages ; Tab montre la feuille des défis, H cache tout.
 - A3. `/shiny debug palier <joueur> 5` : feux d'artifice, puis tout ce qui apparaît autour de lui est shiny.
-- A4. Un shiny apparu : son, rayon de lumière, flèche dans la bonne direction, y compris chez le rival.
+- A4. Un shiny apparu : son, rayon de lumière, étincelle et distance au-dessus de lui, pointe de flèche s'il est hors champ, y compris chez le rival.
 - A5. Capture du shiny de l'autre : message « VOL ! ».
 - B1. `/shiny debug eclair`, `/shiny debug legendaire`, `/shiny debug duel`.
 - B2. Relâcher 3 shiny depuis le PC : message de sacrifice, clic sur le défi à valider.

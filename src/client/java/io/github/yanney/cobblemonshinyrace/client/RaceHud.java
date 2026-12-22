@@ -1,9 +1,9 @@
 package io.github.yanney.cobblemonshinyrace.client;
 
 import com.cobblemon.mod.common.client.CobblemonClient;
-import com.mojang.math.Axis;
+import io.github.yanney.cobblemonshinyrace.client.FairGui.Sprite;
 import io.github.yanney.cobblemonshinyrace.network.HudPayload;
-import net.minecraft.ChatFormatting;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -11,162 +11,159 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4f;
+import org.joml.Vector4f;
 
 import java.util.List;
 
 /**
- * Ce qui s'affiche par-dessus le jeu pendant une partie :
+ * Ce qui s'affiche par-dessus le jeu pendant une partie, sans panneau :
  * <ul>
- *   <li>en bas à droite, le tableau de course : le pourcentage de chaque joueur, mes défis, le prochain événement ;</li>
- *   <li>sous la barre du chrono, une flèche vers le shiny sauvage le plus proche ou le légendaire.</li>
+ *   <li>en bas à droite, l'heure, puis la tête et la chance de chaque joueur ;</li>
+ *   <li>au-dessus du shiny le plus proche ou du légendaire, une étincelle et sa distance ;</li>
+ *   <li>mes défis sur une feuille, en maintenant la touche de la liste des joueurs (Tab) ou quand ils changent.</li>
  * </ul>
- * Style « infobulle Minecraft » (fond sombre, liseré doré) pour rester lisible sans cacher le jeu.
+ * La touche H cache tout. En jeu, ni bois ni cadre : la fête foraine est réservée au menu.
  */
 final class RaceHud {
-    private static final int WIDTH = 150, ROW = 13, TASK_LINE = 9, MAX_ROWS = 4;
-    private static final int GOLD = 0xFFFFC83D, WHITE = 0xFFFFFFFF, GREEN = 0xFF80FF90, CYAN = 0xFF60E0FF;
+    private static final int MAX_ROWS = 4, SHEET = 164;
+    /** Zone où le repère peut suivre sa cible : à gauche il y a l'équipe Cobblemon, en bas la barre d'objets. */
+    private static final int LEFT = 60, RIGHT = 24, TOP = 48, BOTTOM = 64;
+
+    /** Caméra de la dernière image, pour savoir où une position du monde tombe sur l'écran. */
+    private static final Matrix4f VIEW = new Matrix4f();
+    private static Vec3 camera = Vec3.ZERO;
 
     private RaceHud() {}
+
+    static void captureCamera(WorldRenderContext context) {
+        if (ClientGameState.hud == null) return;
+        VIEW.set(context.projectionMatrix()).mul(context.positionMatrix());
+        camera = context.camera().getPosition();
+    }
 
     static void render(GuiGraphics g, DeltaTracker delta) {
         Minecraft mc = Minecraft.getInstance();
         HudPayload hud = ClientGameState.hud;
         if (hud == null || mc.options.hideGui || mc.player == null || !ClientGameState.hudVisible) return;
-        // En combat, Cobblemon affiche son journal au même endroit : on lui laisse la place.
+        // En combat, l'interface de Cobblemon prend toute la place.
         if (CobblemonClient.INSTANCE.getBattle() != null) return;
-        renderBoard(g, mc, hud);
+        boolean details = mc.options.keyPlayerList.isDown();
+        int top = renderPlayers(g, mc, hud, details);
+        if (details || ClientGameState.tasksJustChanged()) renderTasks(g, mc.font, hud.tasks(), top - 6);
         if (hud.target().kind() != HudPayload.Target.NONE) {
-            renderArrow(g, mc, hud.target(), delta.getGameTimeDeltaPartialTick(false));
+            renderTarget(g, mc, hud.target(), delta.getGameTimeDeltaPartialTick(false));
         }
     }
 
-    // ---------------------------------------------------------------- tableau de course
+    // ---------------------------------------------------------------- joueurs et défis
 
-    private static void renderBoard(GuiGraphics g, Minecraft mc, HudPayload hud) {
+    /** L'heure, la tête et la chance de chacun, et ses shiny quand on demande les détails. Renvoie le haut du bloc. */
+    private static int renderPlayers(GuiGraphics g, Minecraft mc, HudPayload hud, boolean details) {
         Font font = mc.font;
-        int rows = Math.min(hud.rows().size(), MAX_ROWS);
-        int taskHeight = 0;
-        for (HudPayload.Task t : hud.tasks()) taskHeight += lines(font, t).size() * TASK_LINE + 2;
-        int h = 16 + rows * ROW + (taskHeight > 0 ? taskHeight + 3 : 0) + 14;
-        int x = g.guiWidth() - WIDTH - 4;
-        int y = g.guiHeight() - h - 4;
-        box(g, x, y, WIDTH, h);
-
-        g.drawString(font, Component.literal("✦ SHINY").withStyle(ChatFormatting.BOLD), x + 5, y + 4, GOLD);
-        String time = "⌚ " + clock(hud.secondsLeft());
-        g.drawString(font, time, x + WIDTH - 5 - font.width(time), y + 4, hud.secondsLeft() <= 60 ? 0xFFFF5555 : WHITE);
-        g.fill(x + 3, y + 13, x + WIDTH - 3, y + 14, 0x40FFFFFF);
-
+        List<HudPayload.Row> rows = hud.rows().subList(0, Math.min(hud.rows().size(), MAX_ROWS));
         String me = mc.player.getGameProfile().getName();
-        int ry = y + 16;
-        for (HudPayload.Row r : hud.rows().subList(0, rows)) {
-            renderRow(g, font, r, r.name().equals(me), x, ry);
-            ry += ROW;
+        int w = 0;
+        for (HudPayload.Row r : rows) w = Math.max(w, font.width(HudPayload.percent(r.permille())));
+        int x = g.guiWidth() - 6 - w, y = g.guiHeight() - 4 - 13 * rows.size();
+        for (int i = 0; i < rows.size(); i++) {
+            HudPayload.Row r = rows.get(i);
+            int ry = y + i * 13;
+            int color = r.boosted() ? FairGui.BLUE_SKY : r.name().equals(me) ? FairGui.YELLOW : FairGui.CREAM;
+            FairGui.text(g, font, HudPayload.percent(r.permille()), x, ry + 2, color);
+            FairGui.face(g, r.name(), x - 14, ry, 1);
+            if (details) {
+                String n = String.valueOf(r.shinies());
+                FairGui.text(g, font, n, x - 20 - font.width(n), ry + 2, FairGui.CREAM);
+                FairGui.sprite(g, Sprite.STAR, x - 31 - font.width(n), ry + 1);
+            }
         }
-        if (taskHeight > 0) {
-            g.fill(x + 3, ry, x + WIDTH - 3, ry + 1, 0x40FFFFFF);
-            ry += 3;
-            for (HudPayload.Task t : hud.tasks()) ry = renderTask(g, font, t, x, ry);
+        boolean duel = hud.nextEvent() == HudPayload.EVENT_DUEL_NOW;
+        int right = g.guiWidth() - 6;
+        String time = duel ? Component.translatable("hud.cobblemonshinyrace.duel").getString() : HudPayload.clock(hud.secondsLeft());
+        FairGui.text(g, font, time, right - font.width(time), y - 11,
+                duel ? FairGui.YELLOW : hud.secondsLeft() <= 60 ? FairGui.RED : FairGui.CREAM);
+        y -= 13;
+        // Ce qui arrive bientôt : défi éclair en cours ou légendaire en approche.
+        boolean flash = hud.nextEvent() == HudPayload.EVENT_FLASH;
+        if (flash || hud.nextEvent() == HudPayload.EVENT_LEGENDARY) {
+            String in = HudPayload.clock(hud.eventIn());
+            FairGui.text(g, font, in, right - font.width(in), y - 11, flash ? FairGui.BLUE_SKY : FairGui.YELLOW);
+            Sprite icon = flash ? Sprite.BOLT : Sprite.STAR;
+            FairGui.sprite(g, icon, right - font.width(in) - 4 - icon.w, y - 12);
+            y -= 13;
         }
-        g.fill(x + 3, ry, x + WIDTH - 3, ry + 1, 0x40FFFFFF);
-        g.drawString(font, event(mc, hud), x + 5, ry + 3, WHITE);
+        return y;
     }
 
-    /** Nom, shiny possédés et pourcentage, avec une jauge dessous. */
-    private static void renderRow(GuiGraphics g, Font font, HudPayload.Row r, boolean mine, int x, int y) {
-        if (mine) g.fill(x + 2, y - 1, x + WIDTH - 2, y + ROW - 2, 0x28FFFFFF);
-        String percent = percent(r.permille());
-        int color = r.boosted() ? CYAN : GOLD;
-        g.drawString(font, percent, x + WIDTH - 5 - font.width(percent), y, color);
-        String shinies = "✦" + r.shinies();
-        g.drawString(font, shinies, x + WIDTH - 40 - font.width(shinies), y, 0xFFFFF0A0);
-        g.drawString(font, font.plainSubstrByWidth(r.name(), 78), x + 5, y, WHITE);
-        g.fill(x + 5, y + 9, x + WIDTH - 5, y + 10, 0x50FFFFFF);
-        // Racine carrée : sinon 1 % et 3 % seraient invisibles sur la jauge.
-        int w = Math.round((WIDTH - 10) * Mth.sqrt(Math.min(1000, r.permille()) / 1000f));
-        g.fill(x + 5, y + 9, x + 5 + w, y + 10, color);
+    private static void renderTasks(GuiGraphics g, Font font, List<HudPayload.Task> tasks, int bottom) {
+        if (tasks.isEmpty()) return;
+        int h = 8;
+        for (HudPayload.Task t : tasks) h += lines(font, t).size() * 10 + 2;
+        int x = g.guiWidth() - SHEET - 6, y = bottom - h;
+        FairGui.paper(g, x, y, SHEET, h, FairGui.PAPER, 0xFFA79C82);
+        FairGui.pin(g, x + SHEET / 2 - 2, y - 1, 0xFFD8443A);
+        int ty = y + 6;
+        for (HudPayload.Task t : tasks) {
+            boolean flash = t.goal() == 0, done = !flash && t.progress() >= t.goal();
+            if (flash) {
+                FairGui.sprite(g, Sprite.BOLT, x + 5, ty - 1);
+            } else {
+                g.fill(x + 5, ty, x + 12, ty + 7, FairGui.PAPER_INK);
+                g.fill(x + 6, ty + 1, x + 11, ty + 6, done ? FairGui.PAPER_DONE : FairGui.PAPER);
+            }
+            for (FormattedCharSequence line : lines(font, t)) {
+                g.drawString(font, line, x + 16, ty, done ? FairGui.PAPER_DONE : flash ? FairGui.PAPER_VALUE : FairGui.PAPER_INK, false);
+                ty += 10;
+            }
+            ty += 2;
+        }
     }
 
     private static List<FormattedCharSequence> lines(Font font, HudPayload.Task t) {
-        boolean flash = t.goal() == 0;
-        boolean done = !flash && t.progress() >= t.goal();
-        Component text = Component.literal(flash ? "⚡ " : done ? "✔ " : "○ ").append(t.label());
-        if (!flash && !done && t.goal() > 1) text = text.copy().append(" " + t.progress() + "/" + t.goal());
-        return font.split(text, WIDTH - 10);
+        Component text = t.label();
+        if (t.goal() > 1 && t.progress() < t.goal()) text = text.copy().append(" " + t.progress() + "/" + t.goal());
+        return font.split(text, SHEET - 22);
     }
 
-    private static int renderTask(GuiGraphics g, Font font, HudPayload.Task t, int x, int y) {
-        int color = t.goal() == 0 ? CYAN : t.progress() >= t.goal() ? GREEN : 0xFFE8E8E8;
-        for (FormattedCharSequence line : lines(font, t)) {
-            g.drawString(font, line, x + 5, y, color);
-            y += TASK_LINE;
-        }
-        return y + 2;
-    }
+    // ---------------------------------------------------------------- repère au-dessus de la cible
 
-    private static Component event(Minecraft mc, HudPayload hud) {
-        String in = clock(hud.eventIn());
-        boolean blink = mc.player.tickCount / 10 % 2 == 0;
-        return switch (hud.nextEvent()) {
-            case HudPayload.EVENT_DUEL -> Component.translatable("hud.cobblemonshinyrace.duel_in", in).withStyle(ChatFormatting.GOLD);
-            case HudPayload.EVENT_DUEL_NOW -> Component.translatable("hud.cobblemonshinyrace.duel_now")
-                    .withStyle(blink ? ChatFormatting.GOLD : ChatFormatting.YELLOW);
-            case HudPayload.EVENT_LEGENDARY -> Component.translatable("hud.cobblemonshinyrace.legendary_in", in)
-                    .withStyle(blink ? ChatFormatting.LIGHT_PURPLE : ChatFormatting.WHITE);
-            case HudPayload.EVENT_FLASH -> Component.translatable("hud.cobblemonshinyrace.flash_left", in).withStyle(ChatFormatting.AQUA);
-            default -> Component.translatable("hud.cobblemonshinyrace.arena_in", in)
-                    .withStyle(hud.eventIn() <= 60 ? ChatFormatting.RED : ChatFormatting.AQUA);
-        };
-    }
-
-    // ---------------------------------------------------------------- flèche
-
-    private static void renderArrow(GuiGraphics g, Minecraft mc, HudPayload.Target target, float partial) {
-        Font font = mc.font;
-        var eye = mc.player.getPosition(partial);
-        double dx = target.x() - eye.x, dy = target.y() - eye.y, dz = target.z() - eye.z;
-        int distance = (int) Math.round(Math.sqrt(dx * dx + dy * dy + dz * dz));
+    private static void renderTarget(GuiGraphics g, Minecraft mc, HudPayload.Target target, float partial) {
+        Entity entity = mc.level == null ? null : mc.level.getEntity(target.entityId());
+        // Trop loin pour être chargée chez le client : on se fie à la position envoyée chaque seconde.
+        Vec3 at = entity == null ? new Vec3(target.x(), target.y() + 1.5, target.z())
+                : entity.getPosition(partial).add(0, entity.getBbHeight() + 0.6, 0);
+        int distance = (int) Math.round(at.distanceTo(mc.player.getEyePosition(partial)));
         boolean legendary = target.kind() == HudPayload.Target.LEGENDARY;
-        int color = legendary ? 0xFFE080FF : GOLD;
+        String value = distance + " m";
 
-        Component text = Component.empty().append(target.name()).append(" ✦  " + distance + " m");
-        int w = font.width(text) + 24;
-        int x = (g.guiWidth() - w) / 2, y = 24;
-        box(g, x, y, w, 15);
-        g.drawString(font, text, x + 19, y + 4, color);
-
-        // Direction par rapport au regard : 0 = droit devant (flèche vers le haut).
-        float toTarget = (float) Math.toDegrees(Math.atan2(-dx, dz));
-        float angle = Mth.wrapDegrees(toTarget - mc.player.getViewYRot(partial));
-        g.pose().pushPose();
-        g.pose().translate(x + 10, y + 7.5f, 0);
-        g.pose().mulPose(Axis.ZP.rotationDegrees(angle));
-        for (int i = 0; i < 5; i++) g.fill(-i, -5 + i, i + 1, -4 + i, color);
-        g.fill(-1, 0, 2, 5, color);
-        g.pose().popPose();
+        Vec3 rel = at.subtract(camera);
+        Vector4f clip = VIEW.transform(new Vector4f((float) rel.x, (float) rel.y, (float) rel.z, 1));
+        float w = Math.max(0.01f, Math.abs(clip.w));
+        int half = mc.font.width(value) / 2 + 2;
+        int left = LEFT + half, right = g.guiWidth() - RIGHT - half;
+        float px = (clip.x / w + 1) / 2 * g.guiWidth(), py = (1 - clip.y / w) / 2 * g.guiHeight() - 26;
+        // Derrière nous : le repère va sur le bord du côté où il faut tourner.
+        if (clip.w <= 0) px = clip.x < 0 ? -1 : g.guiWidth() + 1;
+        int x = Mth.clamp(Math.round(px), left, right);
+        int y = clip.w <= 0 ? g.guiHeight() / 2 - 40 : Mth.clamp(Math.round(py), TOP, g.guiHeight() - BOTTOM);
+        FairGui.sprite(g, Sprite.SPARKLE, x - 6, y);
+        FairGui.centered(g, mc.font, value, x, y + 15, legendary ? FairGui.YELLOW : FairGui.CREAM);
+        if (legendary) FairGui.centered(g, mc.font, target.name().getString(), x, y - 11, FairGui.YELLOW);
+        if (px < left) arrow(g, x - half - 6, y + 9, -1);
+        else if (px > right) arrow(g, x + half + 6, y + 9, 1);
     }
 
-    // ---------------------------------------------------------------- outils de dessin
-
-    /** Fond d'infobulle Minecraft : rectangle sombre et liseré doré. */
-    private static void box(GuiGraphics g, int x, int y, int w, int h) {
-        int bg = 0xD0100C04, top = 0x90FFD060, bottom = 0x90906010;
-        g.fill(x + 1, y, x + w - 1, y + 1, bg);
-        g.fill(x + 1, y + h - 1, x + w - 1, y + h, bg);
-        g.fill(x, y + 1, x + w, y + h - 1, bg);
-        g.fillGradient(x + 1, y + 1, x + 2, y + h - 1, top, bottom);
-        g.fillGradient(x + w - 2, y + 1, x + w - 1, y + h - 1, top, bottom);
-        g.fill(x + 1, y + 1, x + w - 1, y + 2, top);
-        g.fill(x + 1, y + h - 2, x + w - 1, y + h - 1, bottom);
-    }
-
-    private static String percent(int permille) {
-        return (permille % 10 == 0 ? String.valueOf(permille / 10) : permille / 10 + "," + permille % 10) + " %";
-    }
-
-    private static String clock(int seconds) {
-        seconds = Math.max(0, seconds);
-        return seconds >= 3600 ? String.format("%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60)
-                : String.format("%d:%02d", seconds / 60, seconds % 60);
+    /** Pointe de flèche cernée d'encre, vers la gauche (-1) ou la droite (1). */
+    private static void arrow(GuiGraphics g, int x, int cy, int dir) {
+        for (int border = 1; border >= 0; border--) {
+            for (int i = -border; i < 5 + border; i++) {
+                int reach = Math.max(0, 4 - i) + border;
+                int cx = x + dir * i;
+                if (i <= 4 + border) g.fill(cx, cy - reach, cx + 1, cy + reach + 1, border == 1 ? FairGui.INK : FairGui.YELLOW);
+            }
+        }
     }
 }
