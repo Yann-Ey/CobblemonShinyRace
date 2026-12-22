@@ -112,7 +112,7 @@
   "shiny.cobblemonshinyrace.rival": "✦ Un shiny de %s est tout près : %s, à %s m. Va le voler !",
   "shiny.cobblemonshinyrace.captured": "✦ %s a capturé un shiny : %s",
   "shiny.cobblemonshinyrace.stolen": "✦ VOL ! %s a capturé %s, le shiny de %s !",
-  "sacrifice.cobblemonshinyrace.count": "Sacrifice : %s shiny relâchés sur %s.",
+  "sacrifice.cobblemonshinyrace.count": "Sacrifice : %s/%s shiny relâchés.",
   "sacrifice.cobblemonshinyrace.used": "Tu as déjà fait un sacrifice pour ce palier. Reviens au prochain avec /shiny sacrifice.",
   "sacrifice.cobblemonshinyrace.choose": "Sacrifice accepté ! Clique sur le défi à valider :",
   "sacrifice.cobblemonshinyrace.done": "%s sacrifie %s shiny pour valider un défi !",

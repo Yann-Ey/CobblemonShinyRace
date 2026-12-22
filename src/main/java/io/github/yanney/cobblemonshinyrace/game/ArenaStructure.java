@@ -3,11 +3,11 @@ package io.github.yanney.cobblemonshinyrace.game;
 import io.github.yanney.cobblemonshinyrace.CobblemonShinyRace;
 import io.github.yanney.cobblemonshinyrace.config.RaceConfig;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.Util;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Vec3i;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
@@ -25,8 +25,11 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
 import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.phys.Vec3;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * Arène « copiée » d'une map : une zone sauvegardée avec /shiny arena save, recollée centrée en 0,0
@@ -114,16 +117,17 @@ public final class ArenaStructure {
 
     // ---------------------------------------------------------------- collage progressif
     // Coller d'un coup un stade de ~4,5 millions de blocs figeait le serveur plusieurs secondes.
-    // Le collage est donc lancé en avance (start) et avance un peu à chaque tick (tickPaste), avec
+    // Le fichier est donc lu en arrière-plan (start), puis le collage avance un peu à chaque tick (tickPaste), avec
     // un budget de temps par tick ; finishNow() termine d'un coup ce qui reste si la fin arrive avant.
 
+    /** Lecture du fichier en cours ou terminée (null : aucun collage en cours). */
+    private static CompletableFuture<StadiumFile> loading;
     private static ServerLevel pasteLevel;
+    /** Fichier en train d'être collé (null tant qu'il n'est pas lu). */
+    private static StadiumFile paste;
     private static BlockPos pasteOrigin;
-    private static Vec3i pasteSize;
-    private static CompoundTag pasteTag;
-    private static ListTag pasteBlocks;
     private static BlockState[] pastePalette;
-    private static int pasteIndex = -1; // -1 = aucun collage en cours
+    private static int pasteIndex;
     /** Temps maximum passé à coller par tick (le tick entier en a 50). */
     private static final long PASTE_BUDGET_NS = 15_000_000L;
 
@@ -134,113 +138,101 @@ public final class ArenaStructure {
         return preparedLevel != null;
     }
 
-    /** Commence le collage progressif. Renvoie false si aucune arène n'est disponible ou en cas d'erreur. */
+    /** Commence la lecture et le collage progressif. Renvoie false si aucune arène n'est disponible. */
     public static boolean start(MinecraftServer server) {
         preparedLevel = null;
         preparedSpawn = null;
-        pasteIndex = -1;
+        cancel();
         if (!available(server)) return false;
-        RaceConfig.GameSettings cfg = RaceConfig.get().game;
         Path path = find(server);
-        try {
-            CompoundTag tag = NbtIo.readCompressed(path, NbtAccounter.unlimitedHeap());
-            ResourceLocation dimId = ResourceLocation.tryParse(cfg.arenaDimension);
-            ServerLevel level = dimId == null ? null : server.getLevel(ResourceKey.create(Registries.DIMENSION, dimId));
-            if (level == null) level = server.overworld();
+        ResourceLocation dimId = ResourceLocation.tryParse(RaceConfig.get().game.arenaDimension);
+        ServerLevel level = dimId == null ? null : server.getLevel(ResourceKey.create(Registries.DIMENSION, dimId));
+        pasteLevel = level == null ? server.overworld() : level;
+        loading = CompletableFuture.supplyAsync(() -> {
+            try {
+                return StadiumFile.read(path);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        }, Util.ioPool());
+        return true;
+    }
 
-            ListTag sizeTag = tag.getList("size", Tag.TAG_INT);
-            Vec3i size = new Vec3i(sizeTag.getInt(0), sizeTag.getInt(1), sizeTag.getInt(2));
-            // Collée dans le ciel au-dessus de 0,0 : l'air de la structure ne détruit ni le spawn ni les bases.
-            int y = cfg.arenaStructureY >= 0 ? cfg.arenaStructureY
-                    : Math.max(level.getMinBuildHeight(), Math.min(200, level.getMaxBuildHeight() - size.getY() - 1));
-            BlockPos origin = new BlockPos(cfg.arenaStructureX - size.getX() / 2, y, cfg.arenaStructureZ - size.getZ() / 2);
-
-            ListTag paletteTag = tag.contains("palettes", Tag.TAG_LIST)
-                    ? tag.getList("palettes", Tag.TAG_LIST).getList(0)
-                    : tag.getList("palette", Tag.TAG_COMPOUND);
-            HolderGetter<Block> blocks = level.holderLookup(Registries.BLOCK);
-            BlockState[] palette = new BlockState[paletteTag.size()];
-            for (int k = 0; k < palette.length; k++) palette[k] = NbtUtils.readBlockState(blocks, paletteTag.getCompound(k));
-
-            pasteLevel = level;
-            pasteOrigin = origin;
-            pasteSize = size;
-            pasteTag = tag;
-            pasteBlocks = tag.getList("blocks", Tag.TAG_COMPOUND);
-            pastePalette = palette;
-            pasteIndex = 0;
-            CobblemonShinyRace.LOGGER.info("Arène {} : collage de {} blocs en {} ({}×{}×{})", path,
-                    pasteBlocks.size(), origin.toShortString(), size.getX(), size.getY(), size.getZ());
-            return true;
-        } catch (Exception e) {
-            CobblemonShinyRace.LOGGER.error("Impossible de coller l'arène {}", path, e);
-            pasteIndex = -1;
-            return false;
-        }
+    /** Le fichier est lu : calcule l'emplacement et la palette. */
+    private static void begin(StadiumFile file) {
+        RaceConfig.GameSettings cfg = RaceConfig.get().game;
+        Vec3i size = file.size();
+        // Collée dans le ciel au-dessus de 0,0 : l'air de la structure ne détruit ni le spawn ni les bases.
+        int y = cfg.arenaStructureY >= 0 ? cfg.arenaStructureY
+                : Math.max(pasteLevel.getMinBuildHeight(), Math.min(200, pasteLevel.getMaxBuildHeight() - size.getY() - 1));
+        pasteOrigin = new BlockPos(cfg.arenaStructureX - size.getX() / 2, y, cfg.arenaStructureZ - size.getZ() / 2);
+        ListTag paletteTag = file.palette();
+        HolderGetter<Block> blocks = pasteLevel.holderLookup(Registries.BLOCK);
+        pastePalette = new BlockState[paletteTag.size()];
+        for (int k = 0; k < pastePalette.length; k++) pastePalette[k] = NbtUtils.readBlockState(blocks, paletteTag.getCompound(k));
+        pasteIndex = 0;
+        paste = file;
+        CobblemonShinyRace.LOGGER.info("Arène : collage de {} blocs en {} ({}×{}×{})", file.count(),
+                pasteOrigin.toShortString(), size.getX(), size.getY(), size.getZ());
     }
 
     public static boolean pasting() {
-        return pasteIndex >= 0;
+        return loading != null;
     }
 
     public static void tickPaste(MinecraftServer server) {
-        if (pasteIndex < 0) return;
-        long until = System.nanoTime() + PASTE_BUDGET_NS;
+        if (loading != null && loading.isDone()) advance(System.nanoTime() + PASTE_BUDGET_NS);
+    }
+
+    /** Termine tout de suite le collage en cours (fin du chrono atteinte). */
+    public static void finishNow() {
+        if (loading != null) advance(Long.MAX_VALUE);
+    }
+
+    /** Colle des blocs jusqu'à l'heure donnée (attend la fin de la lecture si besoin). */
+    private static void advance(long until) {
         try {
-            while (pasteIndex < pasteBlocks.size()) {
+            if (paste == null) begin(loading.join());
+            while (pasteIndex < paste.count()) {
                 placeOne(pasteIndex++);
                 if ((pasteIndex & 255) == 0 && System.nanoTime() > until) return;
             }
             done();
         } catch (Exception e) {
-            CobblemonShinyRace.LOGGER.error("Collage de l'arène interrompu", e);
-            pasteIndex = -1;
+            CobblemonShinyRace.LOGGER.error("Impossible de coller l'arène", e);
+            cancel();
         }
     }
 
-    /** Termine tout de suite le collage en cours (fin du chrono atteinte). */
-    public static void finishNow() {
-        if (pasteIndex < 0) return;
-        try {
-            while (pasteIndex < pasteBlocks.size()) placeOne(pasteIndex++);
-            done();
-        } catch (Exception e) {
-            CobblemonShinyRace.LOGGER.error("Collage de l'arène interrompu", e);
-            pasteIndex = -1;
-        }
+    private static void cancel() {
+        loading = null;
+        paste = null;
+        pastePalette = null;
     }
 
     private static void placeOne(int index) {
-        CompoundTag entry = pasteBlocks.getCompound(index);
-        ListTag p = entry.getList("pos", Tag.TAG_INT);
-        BlockPos pos = pasteOrigin.offset(p.getInt(0), p.getInt(1), p.getInt(2));
-        BlockState state = pastePalette[entry.getInt("state")];
-        boolean hasNbt = entry.contains("nbt", Tag.TAG_COMPOUND);
-        if (!hasNbt && pasteLevel.getBlockState(pos) == state) return;
+        BlockPos pos = pasteOrigin.offset(paste.x(index), paste.y(index), paste.z(index));
+        BlockState state = pastePalette[paste.states[index]];
+        CompoundTag data = paste.data.get(index);
+        if (data == null && pasteLevel.getBlockState(pos) == state) return;
         // Pas de mise à jour des voisins : les formes viennent déjà de la structure.
         pasteLevel.setBlock(pos, state, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
-        if (hasNbt) {
-            BlockEntity be = pasteLevel.getBlockEntity(pos);
-            if (be != null) {
-                CompoundTag nbt = entry.getCompound("nbt").copy();
-                nbt.putInt("x", pos.getX());
-                nbt.putInt("y", pos.getY());
-                nbt.putInt("z", pos.getZ());
-                be.loadWithComponents(nbt, pasteLevel.registryAccess());
-                be.setChanged();
-            }
+        BlockEntity be = data == null ? null : pasteLevel.getBlockEntity(pos);
+        if (be != null) {
+            data.putInt("x", pos.getX());
+            data.putInt("y", pos.getY());
+            data.putInt("z", pos.getZ());
+            be.loadWithComponents(data, pasteLevel.registryAccess());
+            be.setChanged();
         }
     }
 
     private static void done() {
         ServerLevel level = pasteLevel;
         BlockPos origin = pasteOrigin;
-        Vec3i size = pasteSize;
-        CompoundTag tag = pasteTag;
-        pasteIndex = -1;
-        pasteBlocks = null;
-        pasteTag = null;
-        pastePalette = null;
+        Vec3i size = paste.size();
+        CompoundTag tag = paste.header;
+        cancel();
         if (RaceConfig.get().game.arenaLights) addLights(level, origin, size);
         Vec3 spawn;
         if (tag.contains("CobblemonGambleSpawnX")) {
