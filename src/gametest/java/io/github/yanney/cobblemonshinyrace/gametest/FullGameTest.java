@@ -7,14 +7,18 @@ import com.cobblemon.mod.common.api.events.battles.BattleVictoryEvent;
 import com.cobblemon.mod.common.pokemon.Pokemon;
 import io.github.yanney.cobblemonshinyrace.config.RaceConfig;
 import io.github.yanney.cobblemonshinyrace.game.GameManager;
+import io.github.yanney.cobblemonshinyrace.game.GameStats;
 import io.github.yanney.cobblemonshinyrace.game.MidDuel;
+import io.github.yanney.cobblemonshinyrace.race.Challenge;
 import io.github.yanney.cobblemonshinyrace.race.ChallengeEvents;
 import io.github.yanney.cobblemonshinyrace.race.Finale;
+import io.github.yanney.cobblemonshinyrace.race.Race;
 import io.github.yanney.cobblemonshinyrace.race.ShinyTeam;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
@@ -29,6 +33,43 @@ import java.util.function.Consumer;
  */
 public class FullGameTest implements FabricGameTest {
     private static final List<BattleVictoryEvent> VICTORIES = new ArrayList<>();
+
+    /** Le monde se ferme en pleine partie : au retour, tout est retrouvé, et le chrono attend les absents. */
+    @GameTest(template = EMPTY_STRUCTURE, batch = "reprise", timeoutTicks = 600)
+    public void gameSurvivesRestart(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        ServerPlayer a = FakePlayers.join(helper, "Hote", 0), b = FakePlayers.join(helper, "Ami", 1);
+        GameManager.start(server, 60);
+        helper.runAfterDelay(60, () -> {
+            Challenge first = Race.current(a).get(0);
+            Race.set(a, first, RaceConfig.goal(first));
+            Race.setTier(b, 2);
+            List<Challenge> drawn = Race.current(b);
+            GameStats.captured(a);
+            helper.assertTrue(Race.isDone(a, first), "défi réussi");
+            long left = GameManager.secondsLeft();
+            GameManager.shutdown(server);
+            helper.assertFalse(GameManager.isRunning(), "rien ne tourne une fois le monde fermé");
+            server.getPlayerList().remove(b);
+            GameManager.restore(server);
+            helper.assertTrue(GameManager.isRunning() && GameManager.secondsLeft() == left, "chrono retrouvé : " + GameManager.secondsLeft());
+            helper.assertTrue(Race.isDone(a, first) && Race.tier(b) == 2 && Race.current(b).equals(drawn), "défis et paliers retrouvés");
+            helper.assertTrue(GameStats.of(a).captured == 1, "compteurs retrouvés");
+            helper.runAfterDelay(60, () -> {
+                helper.assertTrue(GameManager.secondsLeft() == left, "le chrono doit attendre le joueur absent");
+                helper.assertTrue(GameManager.resume(server), "reprise sans attendre");
+                helper.assertFalse(GameManager.resume(server), "déjà repartie");
+                helper.runAfterDelay(60, () -> {
+                    helper.assertTrue(GameManager.secondsLeft() < left, "le chrono doit repartir");
+                    GameManager.stop(server, false);
+                    GameManager.restore(server);
+                    helper.assertFalse(GameManager.isRunning(), "une partie arrêtée ne revient pas");
+                    server.getPlayerList().remove(a);
+                    helper.succeed();
+                });
+            });
+        });
+    }
 
     @GameTest(template = EMPTY_STRUCTURE, batch = "partie", timeoutTicks = 300000)
     public void fullGame(GameTestHelper helper) {

@@ -1,5 +1,8 @@
 package io.github.yanney.cobblemonshinyrace.game;
 
+import com.google.gson.Gson;
+import com.google.gson.JsonElement;
+import com.google.gson.reflect.TypeToken;
 import io.github.yanney.cobblemonshinyrace.config.RaceConfig;
 import io.github.yanney.cobblemonshinyrace.race.Race;
 import net.minecraft.ChatFormatting;
@@ -22,6 +25,15 @@ public final class GameStats {
     private static final Map<UUID, Stats> STATS = new LinkedHashMap<>();
 
     private GameStats() {}
+
+    static JsonElement save() {
+        return new Gson().toJsonTree(STATS);
+    }
+
+    static void load(JsonElement saved) {
+        STATS.clear();
+        STATS.putAll(new Gson().fromJson(saved, new TypeToken<LinkedHashMap<UUID, Stats>>() {}));
+    }
 
     public static void reset() {
         STATS.clear();

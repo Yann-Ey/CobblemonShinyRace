@@ -1,5 +1,8 @@
 package io.github.yanney.cobblemonshinyrace.race;
 
+import com.google.gson.Gson;
+import com.google.gson.JsonObject;
+import com.google.gson.reflect.TypeToken;
 import io.github.yanney.cobblemonshinyrace.CobblemonShinyRace;
 import io.github.yanney.cobblemonshinyrace.config.RaceConfig;
 import io.github.yanney.cobblemonshinyrace.game.Show;
@@ -69,6 +72,28 @@ public final class Race {
     private static MinecraftServer server;
 
     private Race() {}
+
+    public static JsonObject save() {
+        Gson gson = new Gson();
+        JsonObject runners = gson.toJsonTree(RUNNERS).getAsJsonObject();
+        // L'horloge du serveur repart de zéro au prochain lancement : on garde la durée restante du bonus.
+        RUNNERS.forEach((id, r) -> runners.getAsJsonObject(id.toString())
+                .addProperty("boostUntil", Math.max(0, r.boostUntil - server.getTickCount())));
+        JsonObject o = new JsonObject();
+        o.add("runners", runners);
+        o.add("drawn", gson.toJsonTree(DRAWN));
+        return o;
+    }
+
+    public static void load(MinecraftServer srv, JsonObject saved) {
+        Gson gson = new Gson();
+        server = srv;
+        RUNNERS.clear();
+        RUNNERS.putAll(gson.fromJson(saved.get("runners"), new TypeToken<HashMap<UUID, Runner>>() {}));
+        for (Runner r : RUNNERS.values()) if (r.boostUntil > 0) r.boostUntil += server.getTickCount();
+        DRAWN.clear();
+        DRAWN.addAll(gson.fromJson(saved.get("drawn"), new TypeToken<List<List<Challenge>>>() {}));
+    }
 
     /** Nouvelle partie : tire les défis et remet tout le monde à 0 %. */
     public static void reset(MinecraftServer srv, Random random) {

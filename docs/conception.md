@@ -18,4 +18,3 @@ Deux joueurs partent de 0 % de chances de shiny, montent à 100 % par des défis
 ## Pistes pour la suite
 - « Intrus » : un Pokémon qui se fait passer pour un shiny.
 - Écran de bilan de fin à la place du chat.
-- Sauvegarde de la partie si le jeu se ferme.

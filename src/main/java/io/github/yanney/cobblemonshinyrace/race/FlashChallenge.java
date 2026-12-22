@@ -33,6 +33,16 @@ public final class FlashChallenge {
 
     private FlashChallenge() {}
 
+    /** Ticks avant le prochain défi éclair ; un défi coupé est remplacé par un autre dès la reprise. */
+    public static int save() {
+        return kind == null ? ticksUntilNext : 0;
+    }
+
+    public static void load(int untilNext) {
+        reset();
+        ticksUntilNext = untilNext;
+    }
+
     public static void reset() {
         kind = null;
         SCORES.clear();

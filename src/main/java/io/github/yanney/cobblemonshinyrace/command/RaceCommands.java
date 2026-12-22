@@ -69,6 +69,11 @@ public final class RaceCommands {
                             GameManager.start(ctx.getSource().getServer(), minutes);
                             return 1;
                         })))
+                .then(admin("resume").executes(ctx -> {
+                    if (GameManager.resume(ctx.getSource().getServer())) return 1;
+                    ctx.getSource().sendFailure(Component.translatable("game.cobblemonshinyrace.not_paused"));
+                    return 0;
+                }))
                 .then(admin("stop").executes(ctx -> {
                     GameManager.stop(ctx.getSource().getServer(), true);
                     return 1;

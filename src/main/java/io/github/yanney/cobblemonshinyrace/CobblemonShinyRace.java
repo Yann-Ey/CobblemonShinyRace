@@ -8,6 +8,7 @@ import io.github.yanney.cobblemonshinyrace.game.GameManager;
 import io.github.yanney.cobblemonshinyrace.game.MidDuel;
 import io.github.yanney.cobblemonshinyrace.network.RaceNetworking;
 import io.github.yanney.cobblemonshinyrace.race.ChallengeEvents;
+import io.github.yanney.cobblemonshinyrace.race.Finale;
 import io.github.yanney.cobblemonshinyrace.race.ShinyChance;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
@@ -38,6 +39,7 @@ public class CobblemonShinyRace implements ModInitializer {
         MidDuel.register();
         ShinyChance.register();
         ChallengeEvents.register();
+        Finale.register();
         CommandRegistrationCallback.EVENT.register((dispatcher, registry, env) -> RaceCommands.register(dispatcher));
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             GameManager.tick(server);
@@ -47,7 +49,8 @@ public class CobblemonShinyRace implements ModInitializer {
             MidDuel.tick(server);
         });
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> GameManager.onJoin(handler.player));
-        ServerLifecycleEvents.SERVER_STOPPING.register(server -> GameManager.stop(server, false));
+        ServerLifecycleEvents.SERVER_STARTED.register(GameManager::restore);
+        ServerLifecycleEvents.SERVER_STOPPING.register(GameManager::shutdown);
         LOGGER.info("Cobblemon Shiny Race chargé");
     }
 }
