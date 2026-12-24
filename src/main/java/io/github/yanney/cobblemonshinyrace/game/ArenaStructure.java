@@ -2,6 +2,8 @@ package io.github.yanney.cobblemonshinyrace.game;
 
 import io.github.yanney.cobblemonshinyrace.CobblemonShinyRace;
 import io.github.yanney.cobblemonshinyrace.config.RaceConfig;
+import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.Util;
 import net.minecraft.core.BlockPos;
@@ -13,6 +15,8 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.TicketType;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.core.HolderGetter;
@@ -25,10 +29,11 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
 import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.phys.Vec3;
 
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 /**
@@ -44,6 +49,14 @@ public final class ArenaStructure {
     private static Vec3 preparedSpawn;
 
     private ArenaStructure() {}
+
+    /** Personne n'apparaît sur le toit du stade : voir {@link ArenaZone}. */
+    public static void register() {
+        ServerPlayerEvents.AFTER_RESPAWN.register((before, player, alive) -> {
+            if (!alive) ArenaZone.afterRespawn(player);
+        });
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> ArenaZone.afterJoin(handler.getPlayer()));
+    }
 
     private static String fileName() {
         String name = RaceConfig.get().game.arenaStructure;
@@ -117,19 +130,59 @@ public final class ArenaStructure {
 
     // ---------------------------------------------------------------- collage progressif
     // Coller d'un coup un stade de ~4,5 millions de blocs figeait le serveur plusieurs secondes.
-    // Le fichier est donc lu en arrière-plan (start), puis le collage avance un peu à chaque tick (tickPaste), avec
+    // Le collage est donc lancé en avance (start) et avance un peu à chaque tick (tickPaste), avec
     // un budget de temps par tick ; finishNow() termine d'un coup ce qui reste si la fin arrive avant.
 
-    /** Lecture du fichier en cours ou terminée (null : aucun collage en cours). */
-    private static CompletableFuture<StadiumFile> loading;
     private static ServerLevel pasteLevel;
-    /** Fichier en train d'être collé (null tant qu'il n'est pas lu). */
-    private static StadiumFile paste;
     private static BlockPos pasteOrigin;
+    private static Vec3i pasteSize;
+    private static ArenaFile pasteFile;
     private static BlockState[] pastePalette;
-    private static int pasteIndex;
+    private static int pasteIndex = -1; // -1 = aucun collage en cours
     /** Temps maximum passé à coller par tick (le tick entier en a 50). */
     private static final long PASTE_BUDGET_NS = 15_000_000L;
+    /** Ticks gardés entre la fin du collage et la fin du chrono, pour poser les lumières. */
+    private static final int LIGHTS_MARGIN_TICKS = 300;
+    /** Durée de collage visée quand il reste du temps : plus court, l'image saccade près du stade. */
+    private static final int PASTE_TICKS = 600;
+
+    /**
+     * Garde les chunks du stade chargés pendant le collage. Sans ça, chaque bloc posé loin des joueurs recharge
+     * son chunk et bloque le serveur. Le ticket expire tout seul, une fois les joueurs arrivés.
+     */
+    private static final TicketType<ChunkPos> HOLD = TicketType.create(CobblemonShinyRace.MOD_ID + ":arena",
+            Comparator.comparingLong(ChunkPos::toLong), 600);
+    private static final int HOLD_RENEW_TICKS = 100;
+    private static ServerLevel heldLevel;
+    private static List<ChunkPos> held = List.of();
+
+    private static void hold(ServerLevel level, BlockPos origin, Vec3i size) {
+        heldLevel = level;
+        held = new ArrayList<>();
+        for (int x = origin.getX() >> 4; x <= (origin.getX() + size.getX() - 1) >> 4; x++)
+            for (int z = origin.getZ() >> 4; z <= (origin.getZ() + size.getZ() - 1) >> 4; z++)
+                held.add(new ChunkPos(x, z));
+        renewHold();
+    }
+
+    private static void renewHold() {
+        for (ChunkPos chunk : held) heldLevel.getChunkSource().addRegionTicket(HOLD, chunk, 0, chunk);
+    }
+
+    private static void tickHold(MinecraftServer server) {
+        if (heldLevel == null) return;
+        if (pasteIndex < 0 && pendingLights.isEmpty() && preparedLevel == null) {
+            heldLevel = null;
+            held = List.of();
+        } else if (server.getTickCount() % HOLD_RENEW_TICKS == 0) {
+            renewHold();
+        }
+    }
+
+    private static boolean chunksLoaded() {
+        for (ChunkPos chunk : held) if (heldLevel.getChunkSource().getChunkNow(chunk.x, chunk.z) == null) return false;
+        return true;
+    }
 
     /** Colle l'arène d'un coup (commandes /shiny arena build|now). */
     public static boolean prepare(MinecraftServer server) {
@@ -138,101 +191,151 @@ public final class ArenaStructure {
         return preparedLevel != null;
     }
 
-    /** Commence la lecture et le collage progressif. Renvoie false si aucune arène n'est disponible. */
+    /** Fichier du stade en cours de lecture hors du serveur : lire ~4,5 millions de blocs prend environ 2 s. */
+    private static CompletableFuture<ArenaFile> loading;
+
+    /**
+     * Comme {@link #start}, mais lit d'abord le fichier en arrière-plan. À rappeler tant que la réponse est false :
+     * le collage commence au premier appel qui suit la fin de la lecture.
+     */
+    public static boolean startWhenLoaded(MinecraftServer server) {
+        if (loading == null) {
+            if (!available(server)) return false;
+            Path path = find(server);
+            RaceConfig.GameSettings cfg = RaceConfig.get().game;
+            loading = CompletableFuture.supplyAsync(() -> {
+                try {
+                    return ArenaFile.read(path, cfg.arenaStructureX, cfg.arenaStructureZ);
+                } catch (java.io.IOException e) {
+                    throw new java.io.UncheckedIOException(e);
+                }
+            }, Util.ioPool());
+            return false;
+        }
+        return loading.isDone() && start(server);
+    }
+
+    /** Oublie une lecture en cours (partie arrêtée) : inutile de garder le stade en mémoire. */
+    static void cancelLoading() {
+        loading = null;
+    }
+
+    /** Commence le collage progressif. Renvoie false si aucune arène n'est disponible ou en cas d'erreur. */
     public static boolean start(MinecraftServer server) {
         preparedLevel = null;
         preparedSpawn = null;
-        cancel();
+        pasteIndex = -1;
         if (!available(server)) return false;
-        Path path = find(server);
-        ResourceLocation dimId = ResourceLocation.tryParse(RaceConfig.get().game.arenaDimension);
-        ServerLevel level = dimId == null ? null : server.getLevel(ResourceKey.create(Registries.DIMENSION, dimId));
-        pasteLevel = level == null ? server.overworld() : level;
-        loading = CompletableFuture.supplyAsync(() -> {
-            try {
-                return StadiumFile.read(path);
-            } catch (IOException e) {
-                throw new UncheckedIOException(e);
-            }
-        }, Util.ioPool());
-        return true;
-    }
-
-    /** Le fichier est lu : calcule l'emplacement et la palette. */
-    private static void begin(StadiumFile file) {
         RaceConfig.GameSettings cfg = RaceConfig.get().game;
-        Vec3i size = file.size();
-        // Collée dans le ciel au-dessus de 0,0 : l'air de la structure ne détruit ni le spawn ni les bases.
-        int y = cfg.arenaStructureY >= 0 ? cfg.arenaStructureY
-                : Math.max(pasteLevel.getMinBuildHeight(), Math.min(200, pasteLevel.getMaxBuildHeight() - size.getY() - 1));
-        pasteOrigin = new BlockPos(cfg.arenaStructureX - size.getX() / 2, y, cfg.arenaStructureZ - size.getZ() / 2);
-        ListTag paletteTag = file.palette();
-        HolderGetter<Block> blocks = pasteLevel.holderLookup(Registries.BLOCK);
-        pastePalette = new BlockState[paletteTag.size()];
-        for (int k = 0; k < pastePalette.length; k++) pastePalette[k] = NbtUtils.readBlockState(blocks, paletteTag.getCompound(k));
-        pasteIndex = 0;
-        paste = file;
-        CobblemonShinyRace.LOGGER.info("Arène : collage de {} blocs en {} ({}×{}×{})", file.count(),
-                pasteOrigin.toShortString(), size.getX(), size.getY(), size.getZ());
+        Path path = find(server);
+        try {
+            CompletableFuture<ArenaFile> loaded = loading;
+            loading = null;
+            ArenaFile file = loaded != null ? loaded.join() : ArenaFile.read(path, cfg.arenaStructureX, cfg.arenaStructureZ);
+            CompoundTag tag = file.header();
+            ResourceLocation dimId = ResourceLocation.tryParse(cfg.arenaDimension);
+            ServerLevel level = dimId == null ? null : server.getLevel(ResourceKey.create(Registries.DIMENSION, dimId));
+            if (level == null) level = server.overworld();
+
+            ListTag sizeTag = tag.getList("size", Tag.TAG_INT);
+            Vec3i size = new Vec3i(sizeTag.getInt(0), sizeTag.getInt(1), sizeTag.getInt(2));
+            // Collée dans le ciel au-dessus de 0,0 : l'air de la structure ne détruit ni le spawn ni les bases.
+            int y = cfg.arenaStructureY >= 0 ? cfg.arenaStructureY
+                    : Math.max(level.getMinBuildHeight(), Math.min(200, level.getMaxBuildHeight() - size.getY() - 1));
+            BlockPos origin = new BlockPos(cfg.arenaStructureX - size.getX() / 2, y, cfg.arenaStructureZ - size.getZ() / 2);
+
+            ListTag paletteTag = tag.contains("palettes", Tag.TAG_LIST)
+                    ? tag.getList("palettes", Tag.TAG_LIST).getList(0)
+                    : tag.getList("palette", Tag.TAG_COMPOUND);
+            HolderGetter<Block> blocks = level.holderLookup(Registries.BLOCK);
+            BlockState[] palette = new BlockState[paletteTag.size()];
+            for (int k = 0; k < palette.length; k++) palette[k] = NbtUtils.readBlockState(blocks, paletteTag.getCompound(k));
+
+            pasteLevel = level;
+            pasteOrigin = origin;
+            pasteSize = size;
+            pasteFile = file;
+            pastePalette = palette;
+            pasteIndex = 0;
+            hold(level, origin, size);
+            ArenaZone.write(level, origin, size);
+            CobblemonShinyRace.LOGGER.info("Arène {} : collage de {} blocs en {} ({}×{}×{})", path,
+                    pasteFile.size(), origin.toShortString(), size.getX(), size.getY(), size.getZ());
+            return true;
+        } catch (Exception e) {
+            CobblemonShinyRace.LOGGER.error("Impossible de coller l'arène {}", path, e);
+            pasteIndex = -1;
+            return false;
+        }
     }
 
     public static boolean pasting() {
-        return loading != null;
+        return pasteIndex >= 0;
     }
 
     public static void tickPaste(MinecraftServer server) {
-        if (loading != null && loading.isDone()) advance(System.nanoTime() + PASTE_BUDGET_NS);
+        tickHold(server);
+        if (pasteIndex < 0) return;
+        if (pasteIndex == 0 && !chunksLoaded()) return; // ils se préparent en arrière-plan
+        long until = System.nanoTime() + PASTE_BUDGET_NS;
+        long ticks = Math.max(1, GameManager.secondsLeft() * 20 - LIGHTS_MARGIN_TICKS);
+        int stop = (int) Math.min(pasteFile.size(), pasteIndex + Math.max(pasteFile.size() / PASTE_TICKS,
+                (pasteFile.size() - pasteIndex) / ticks) + 1);
+        try {
+            while (pasteIndex < stop) {
+                placeOne(pasteIndex++);
+                if ((pasteIndex & 255) == 0 && System.nanoTime() > until) return;
+            }
+            if (pasteIndex >= pasteFile.size()) done();
+        } catch (Exception e) {
+            CobblemonShinyRace.LOGGER.error("Collage de l'arène interrompu", e);
+            pasteIndex = -1;
+        }
     }
 
     /** Termine tout de suite le collage en cours (fin du chrono atteinte). */
     public static void finishNow() {
-        if (loading != null) advance(Long.MAX_VALUE);
-    }
-
-    /** Colle des blocs jusqu'à l'heure donnée (attend la fin de la lecture si besoin). */
-    private static void advance(long until) {
+        if (pasteIndex < 0) return;
         try {
-            if (paste == null) begin(loading.join());
-            while (pasteIndex < paste.count()) {
-                placeOne(pasteIndex++);
-                if ((pasteIndex & 255) == 0 && System.nanoTime() > until) return;
-            }
+            while (pasteIndex < pasteFile.size()) placeOne(pasteIndex++);
             done();
         } catch (Exception e) {
-            CobblemonShinyRace.LOGGER.error("Impossible de coller l'arène", e);
-            cancel();
+            CobblemonShinyRace.LOGGER.error("Collage de l'arène interrompu", e);
+            pasteIndex = -1;
         }
     }
 
-    private static void cancel() {
-        loading = null;
-        paste = null;
-        pastePalette = null;
-    }
-
-    private static void placeOne(int index) {
-        BlockPos pos = pasteOrigin.offset(paste.x(index), paste.y(index), paste.z(index));
-        BlockState state = pastePalette[paste.states[index]];
-        CompoundTag data = paste.data.get(index);
-        if (data == null && pasteLevel.getBlockState(pos) == state) return;
+    private static void placeOne(int rank) {
+        int index = pasteFile.order()[rank];
+        short[] p = pasteFile.pos();
+        BlockPos pos = pasteOrigin.offset(p[index * 3], p[index * 3 + 1], p[index * 3 + 2]);
+        BlockState state = pastePalette[Short.toUnsignedInt(pasteFile.state()[index])];
+        CompoundTag content = pasteFile.nbt().get(index);
+        boolean hasNbt = content != null;
+        if (!hasNbt && pasteLevel.getBlockState(pos) == state) return;
         // Pas de mise à jour des voisins : les formes viennent déjà de la structure.
         pasteLevel.setBlock(pos, state, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
-        BlockEntity be = data == null ? null : pasteLevel.getBlockEntity(pos);
-        if (be != null) {
-            data.putInt("x", pos.getX());
-            data.putInt("y", pos.getY());
-            data.putInt("z", pos.getZ());
-            be.loadWithComponents(data, pasteLevel.registryAccess());
-            be.setChanged();
+        if (hasNbt) {
+            BlockEntity be = pasteLevel.getBlockEntity(pos);
+            if (be != null) {
+                CompoundTag nbt = content.copy();
+                nbt.putInt("x", pos.getX());
+                nbt.putInt("y", pos.getY());
+                nbt.putInt("z", pos.getZ());
+                be.loadWithComponents(nbt, pasteLevel.registryAccess());
+                be.setChanged();
+            }
         }
     }
 
     private static void done() {
         ServerLevel level = pasteLevel;
         BlockPos origin = pasteOrigin;
-        Vec3i size = paste.size();
-        CompoundTag tag = paste.header;
-        cancel();
+        Vec3i size = pasteSize;
+        CompoundTag tag = pasteFile.header();
+        pasteIndex = -1;
+        pasteFile = null;
+        pastePalette = null;
         if (RaceConfig.get().game.arenaLights) addLights(level, origin, size);
         Vec3 spawn;
         if (tag.contains("CobblemonGambleSpawnX")) {
@@ -255,13 +358,13 @@ public final class ArenaStructure {
     /** Lumières encore à poser, réparties sur plusieurs ticks pour ne pas figer le serveur. */
     private static final java.util.ArrayDeque<BlockPos> pendingLights = new java.util.ArrayDeque<>();
     private static ServerLevel lightLevel;
-    private static final int LIGHTS_PER_TICK = 200;
+    private static final int LIGHTS_PER_TICK = 80;
 
     /**
      * Blocs de lumière invisibles (niveau 11) en grille dans l'air du stade : il est éclairé
      * comme en plein jour, même couvert ou la nuit, sans rien de visible à l'écran.
      * Les poser tous d'un coup figeait le serveur ~20 s (calcul de la lumière) : on les met en file
-     * et {@link #tickLights} en pose quelques centaines par tick (~2 s au total).
+     * et {@link #tickLights} en pose quelques dizaines par tick (~10 s au total).
      */
     private static void addLights(ServerLevel level, BlockPos origin, Vec3i size) {
         pendingLights.clear();

@@ -60,7 +60,7 @@ public final class GameManager {
     private static Long forcedSeed;
     private static MinecraftServer server;
     /** Le collage progressif du stade commence au plus tard 60 s avant la fin. */
-    private static final int ARENA_LEAD_SECONDS = 60;
+    private static final int ARENA_LEAD_SECONDS = 90;
     /** Un plantage fait perdre au plus 10 s de partie. */
     private static final int SAVE_EVERY_TICKS = 200;
 
@@ -207,6 +207,7 @@ public final class GameManager {
         Finale.reset();
         ShinySpotter.reset();
         arenaPrepared = false;
+        ArenaStructure.cancelLoading();
         if (running && announce) {
             server.getPlayerList().broadcastSystemMessage(Component.translatable("game.cobblemonshinyrace.stopped"), false);
             GameStats.announce(server);
@@ -330,7 +331,7 @@ public final class GameManager {
             }
             int countdown = countdownSeconds();
             if (!arenaPrepared && s <= Math.max(countdown, ARENA_LEAD_SECONDS)) {
-                arenaPrepared = ArenaStructure.start(server);
+                arenaPrepared = ArenaStructure.startWhenLoaded(server);
             }
             if (s > 0 && s <= countdown) {
                 bar.setColor(BossEvent.BossBarColor.RED);
