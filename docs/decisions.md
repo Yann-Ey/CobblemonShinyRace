@@ -18,3 +18,4 @@
 - La barre de boss du chrono n'est gardée que pour un client sans le mod.
 - La touche de combat de Cobblemon (R) est libérée toute seule au lancement : les raccourcis d'autres mods (Iris, JEI…) restés par défaut dessus sont retirés.
 - Partie gardée dans `<monde>/cobblemonshinyrace/partie.json` (toutes les 10 s). Au retour, elle attend en pause que tout le monde soit là ; `/shiny resume` repart sans attendre. `/shiny stop` l'efface.
+- Les grands moments de la partie sont annoncés au mod B-roll s'il est installé (`BrollMarks`, côté client), pour les repères et les plans extérieurs ; ni paquet réseau ni dépendance en plus.
