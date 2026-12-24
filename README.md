@@ -29,3 +29,7 @@ Pour avoir les Pokémon en pixel art dans les scènes et la barre de boss, chaqu
 
 ## Développement
 Règles : [AGENTS.md](AGENTS.md). Conception : [docs/conception.md](docs/conception.md). `./gradlew build runGametest` compile et teste.
+
+## Logo
+
+Dracaufeu shiny et le drapeau d'arrivée, photographiés dans le jeu avec le Studio photo de [BrollStudio](https://github.com/Yann-Ey/BrollStudio). Le modèle de Dracaufeu vient de [Cobblemon](https://modrinth.com/mod/cobblemon), sous licence [CC BY-NC 3.0](https://creativecommons.org/licenses/by-nc/3.0/deed.fr) : pas d'usage commercial du logo.
