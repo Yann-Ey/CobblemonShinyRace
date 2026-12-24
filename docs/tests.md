@@ -20,7 +20,7 @@ Chance par joueur (0, 30, 100 %), paliers, fabrication, vol, sacrifice, équipe 
 - Chances : 54 shiny sur 54 apparitions à 100 %, 0 sur 50 à 0 %, en même temps.
 - Capture avec une vraie Ball et vol du shiny de l'autre, capture du légendaire : OK.
 - Sacrifice de 3 shiny depuis un vrai bloc PC, puis clic sur le défi : OK.
-- Stade réel (4 556 344 blocs) recollé et combat final lancé dedans, avec un serveur limité à 2 Go : OK. Avant `StadiumFile`, le serveur plantait par manque de mémoire à 2,5 Go.
+- Stade réel (4 556 344 blocs) recollé et combat final lancé dedans, avec un serveur limité à 2 Go : OK. Avant `ArenaFile` (ancien nom : `StadiumFile`), le serveur plantait par manque de mémoire à 2,5 Go.
 - Rythme : à 100 %, en se déplaçant sans arrêt (environ 5 blocs par seconde), 108 shiny apparus en 3 min, soit 36 par minute.
 
 NON TESTÉ : vraie partie de 2 h (temps pour atteindre chaque palier, surtout les défis de niveau 30 et 50).
