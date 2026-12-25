@@ -28,6 +28,7 @@ import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket;
 import net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.network.protocol.game.ServerboundClientCommandPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerBossEvent;
 import net.minecraft.server.level.ServerLevel;
@@ -129,6 +130,7 @@ public final class GameManager {
         warnIfArenaMissing(server);
         SavedGame.remember(server);
         save(server);
+        SavedGame.saveWorld(server);
     }
 
     /** Le stade est activé mais son fichier est introuvable : on prévient l'hôte tout de suite. */
@@ -385,8 +387,18 @@ public final class GameManager {
         SavedGame.remember(server);
     }
 
+    /** Un joueur mort à l'appel du combat réapparaît d'abord : sinon l'écran de combat recouvre l'écran de mort. */
+    static void reviveAll(MinecraftServer server) {
+        for (ServerPlayer p : List.copyOf(server.getPlayerList().getPlayers())) {
+            if (p.isDeadOrDying()) {
+                p.connection.handleClientCommand(new ServerboundClientCommandPacket(ServerboundClientCommandPacket.Action.PERFORM_RESPAWN));
+            }
+        }
+    }
+
     /** Fin du temps : arène, niveau commun, combat final. */
     public static void endPhase(MinecraftServer server) {
+        reviveAll(server);
         GameStats.announce(server);
         boolean prepared = arenaPrepared;
         stop(server, false);

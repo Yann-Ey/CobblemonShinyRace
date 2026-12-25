@@ -4,6 +4,7 @@ import com.cobblemon.mod.common.Cobblemon;
 import com.cobblemon.mod.common.api.Priority;
 import com.cobblemon.mod.common.api.events.CobblemonEvents;
 import com.cobblemon.mod.common.api.events.battles.BattleVictoryEvent;
+import com.cobblemon.mod.common.battles.BattleRegistry;
 import com.cobblemon.mod.common.pokemon.Pokemon;
 import io.github.yanney.cobblemonshinyrace.config.RaceConfig;
 import io.github.yanney.cobblemonshinyrace.game.GameManager;
@@ -100,6 +101,7 @@ public class FullGameTest implements FabricGameTest {
         boolean[] seen = {false, false};
         helper.onEachTick(() -> {
             players.forEach(FakePlayers::play);
+            if (seen[0] && !MidDuel.active()) for (ServerPlayer p : players) fallInBattle(helper, p);
             if (VICTORIES.size() == 1 && !MidDuel.active() && !seen[0]) {
                 seen[0] = true;
                 int a = ShinyTeam.owned(players.get(0)).size(), b = ShinyTeam.owned(players.get(1)).size();
@@ -131,5 +133,14 @@ public class FullGameTest implements FabricGameTest {
             RaceConfig.get().twists.duelAtPercent = 50;
             RaceConfig.get().twists.prepMinutes = 10;
         });
+    }
+
+    /** Une chute mortelle en plein combat du stade ne doit pas tuer : le combat serait coupé. */
+    private static void fallInBattle(GameTestHelper helper, ServerPlayer p) {
+        if (BattleRegistry.INSTANCE.getBattleByParticipatingPlayer(p) == null) return;
+        p.setInvulnerable(false);
+        p.hurt(p.damageSources().fall(), 1000);
+        p.setInvulnerable(true);
+        helper.assertTrue(p.isAlive(), "personne ne doit mourir au stade");
     }
 }
