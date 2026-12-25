@@ -8,6 +8,7 @@ import io.github.yanney.cobblemonshinyrace.CobblemonShinyRace;
 import io.github.yanney.cobblemonshinyrace.config.RaceConfig;
 import io.github.yanney.cobblemonshinyrace.game.Show;
 import io.github.yanney.cobblemonshinyrace.network.NoticePayload;
+import io.github.yanney.cobblemonshinyrace.game.ArenaZone;
 import io.github.yanney.cobblemonshinyrace.game.GameManager;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.minecraft.ChatFormatting;
@@ -230,6 +231,9 @@ public final class Finale {
                     int x = around.getX() + dx, z = around.getZ() + dz;
                     level.getChunk(x >> 4, z >> 4);
                     BlockPos pos = new BlockPos(x, level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z), z);
+                    // Le stade est peut-être déjà collé au-dessus : jamais sur son toit.
+                    Vec3 under = ArenaZone.groundUnder(level, pos);
+                    if (under != null) return BlockPos.containing(under);
                     if (best == null) best = pos;
                     if (level.getFluidState(pos.below()).isEmpty()) return pos;
                 }

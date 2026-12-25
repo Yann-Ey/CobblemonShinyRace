@@ -12,12 +12,14 @@ import com.cobblemon.mod.common.battles.SuccessfulBattleStart;
 import io.github.yanney.cobblemonshinyrace.CobblemonShinyRace;
 import io.github.yanney.cobblemonshinyrace.config.RaceConfig;
 import io.github.yanney.cobblemonshinyrace.network.ScenePayload;
+import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.DamageTypeTags;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -51,6 +53,9 @@ public final class ArenaBattles {
         if (registered) return;
         registered = true;
         CobblemonEvents.BATTLE_VICTORY.subscribe(Priority.NORMAL, (Consumer<BattleVictoryEvent>) ArenaBattles::onVictory);
+        // Une mort coupe le combat, et donc la finale : personne ne prend de dégâts au stade (sauf /kill et le vide).
+        ServerLivingEntityEvents.ALLOW_DAMAGE.register((victim, source, amount) ->
+                !(active() && victim instanceof ServerPlayer && !source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)));
     }
 
     /** Appelé après la téléportation dans l'arène. */
@@ -65,6 +70,11 @@ public final class ArenaBattles {
         holder = ids.get(0);
         waiting.addAll(ids.subList(1, ids.size()));
         startIn = DELAY_TICKS;
+    }
+
+    /** Un combat de la finale est en cours ou va commencer. */
+    private static boolean active() {
+        return holder != null || battleId != null || startIn >= 0;
     }
 
     public static void reset() {
