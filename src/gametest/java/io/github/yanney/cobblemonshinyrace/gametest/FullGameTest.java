@@ -124,6 +124,9 @@ public class FullGameTest implements FabricGameTest {
                 for (Pokemon pk : ShinyTeam.party(p)) {
                     helper.assertTrue(pk.getShiny(), "un Pokémon non shiny au stade");
                     helper.assertTrue(pk.getLevel() == cfg.arenaLevel, "niveau au stade : " + pk.getLevel());
+                    // Un combat de la finale ne rapporte rien : un seul point d'expérience suffit à échouer, pas seulement un niveau.
+                    helper.assertTrue(pk.getExperience() == pk.getExperienceGroup().getExperience(cfg.arenaLevel),
+                            "expérience gagnée au stade : " + pk.getSpecies().getName());
                 }
             }
             FakePlayers.leave(players.get(0), players.get(1), camera);
