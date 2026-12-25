@@ -122,6 +122,7 @@ public final class Finale {
         if (cfg.masterBall) {
             BuiltInRegistries.ITEM.getOptional(ResourceLocation.fromNamespaceAndPath("cobblemon", "master_ball"))
                     .ifPresent(item -> p.getInventory().placeItemBackInInventory(new ItemStack(item)));
+            p.server.saveEverything(true, false, false); // cette Ball est unique : une coupure ne doit pas la perdre
         }
         Show.notice(p, Component.translatable("notice.cobblemonshinyrace.first"), Component.translatable(cfg.masterBall ? "finale.cobblemonshinyrace.first_ball" : "finale.cobblemonshinyrace.first",
                 p.getDisplayName()).withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD));

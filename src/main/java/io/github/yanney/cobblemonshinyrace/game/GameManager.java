@@ -129,6 +129,7 @@ public final class GameManager {
         warnIfArenaMissing(server);
         SavedGame.remember(server);
         save(server);
+        SavedGame.saveWorld(server);
     }
 
     /** Le stade est activé mais son fichier est introuvable : on prévient l'hôte tout de suite. */
