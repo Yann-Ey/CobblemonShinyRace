@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/logo.png" width="256" alt="Logo de Cobblemon Shiny Race">
+</p>
+
 # Cobblemon Shiny Race
 
 Course à deux vers 100 % de chances de shiny, dans un monde Cobblemon normal, puis combat au stade avec des shiny uniquement.
